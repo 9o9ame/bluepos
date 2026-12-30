@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Broadcast;
 Broadcast::channel('bluepos.tenant.{tenantUlid}.member.{membershipUlid}', function ($user, string $tenantUlid, string $membershipUlid): bool {
     $context = app(TenantContext::class);
 
-    if (!$context->membership()->hasOwnerAuthority()) {
+    if (!$context->membership()->hasOwnerAuthority() || !app(\App\Security\TenantEntitlementService::class)->hasFeature($context->tenant(),'service_realtime')) {
         return false;
     }
 

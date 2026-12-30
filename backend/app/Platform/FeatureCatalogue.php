@@ -64,6 +64,13 @@ final class FeatureCatalogue
             [self::MULTI_BRANCH, 'Multi branch', 'organization', null],
             [self::MULTI_WAREHOUSE, 'Multi warehouse', 'organization', null],
             [self::BARCODE_PRINTING, 'Barcode printing', 'catalog', null],
+            ['service_ai', 'AI integration', 'integrations', 'Platform configured; requires user permission and global activation.'],
+            ['service_email', 'Email / SMTP', 'integrations', 'Platform configured; adapter activation required.'],
+            ['service_sms', 'SMS', 'integrations', 'Platform configured; adapter activation required.'],
+            ['service_realtime', 'Realtime', 'integrations', 'Platform configured; adapter activation required.'],
+            ['service_whatsapp', 'WhatsApp Business', 'integrations', 'Requires separate tenant sender setup.'],
+            ['service_captcha', 'Google reCAPTCHA', 'integrations', 'Platform configured; adapter activation required.'],
+            ['attendance_machine', 'Attendance machine', 'attendance', 'Tenant-owned devices and employee mapping; upcoming device module.'],
         ];
     }
 

@@ -27,6 +27,7 @@ export function PlatformShell() {
   const canPermissions = usePlatformCan('platform.permissions.view')
   const canAudit = usePlatformCan('platform.audit.view')
   const canSettings = usePlatformCan('platform.settings.view')
+  const canIntegrations = usePlatformCan('platform.integrations.view')
   const [menuOpen, setMenuOpen] = useState(false)
   const [accessOpen, setAccessOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true)
@@ -166,6 +167,7 @@ export function PlatformShell() {
               ) : null}
               {canAudit && 'audit'.includes(sidebarSearch.toLowerCase()) ? <NavItem to="/platform/security/audit" label="Audit" icon={ClipboardList} collapsed={sidebarCollapsed} /> : null}
               {canAudit && 'device activity'.includes(sidebarSearch.toLowerCase()) ? <NavItem to="/platform/security/device-activity" label="Device Activity" icon={MonitorSmartphone} collapsed={sidebarCollapsed} /> : null}
+              {canIntegrations && 'service integrations'.includes(sidebarSearch.toLowerCase()) ? <NavItem to="/platform/service-integrations" label="Service Integrations" icon={Layers3} collapsed={sidebarCollapsed} /> : null}
               {canSettings && 'settings'.includes(sidebarSearch.toLowerCase()) ? <NavItem to="/platform/settings" label="Settings" icon={Settings} collapsed={sidebarCollapsed} /> : null}
             </div>
             <div className="platform-sidebar-footer">

@@ -22,12 +22,13 @@ import {
 } from '../../api/platform'
 import { ApiClientError } from '../../api/client'
 import { askConfirm } from '../../feedback/FeedbackProvider'
+import { PlatformTenantIntegrationAccess } from '../../components/platform/PlatformTenantIntegrationAccess'
 import { CredentialsOnceModal } from '../../components/platform/CredentialsOnceModal'
 import { UiSelect } from '../../components/ui/UiSelect'
 import './platform-tenant-monitor.css'
 import { usePlatformAuth } from '../../features/platform/PlatformAuthProvider'
 
-const TABS = ['Overview', 'Admin Users', 'Devices', 'Login Activity', 'Subscription', 'Features', 'Limits'] as const
+const TABS = ['Overview', 'Admin Users', 'Devices', 'Login Activity', 'Subscription', 'Features', 'Services', 'Limits'] as const
 
 export function PlatformTenantDetailPage() {
   const { tenantUlid = '' } = useParams()
@@ -366,6 +367,8 @@ export function PlatformTenantDetailPage() {
         </div>
       ) : null}
 
+      {displayTab === 'Services' ? <PlatformTenantIntegrationAccess tenantUlid={tenantUlid}/> : null}
+
       {displayTab === 'Devices' ? (
         <div className="platform-tenant-monitor-panel rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3 text-[12px]">
           <div className="mb-3 flex items-center justify-between">
@@ -487,15 +490,16 @@ export function PlatformTenantDetailPage() {
 
       {displayTab === 'Limits' ? (
         <div className="rounded border border-slate-300 bg-white p-3 text-[12px]">
-          {(['max_users', 'max_branches', 'max_warehouses', 'max_devices'] as const).map((key) => (
+          {(['max_users', 'max_branches', 'max_warehouses', 'max_devices', 'service_ai_daily', 'service_email_daily', 'service_sms_daily', 'service_whatsapp_daily', 'service_captcha_daily'] as const).map((key) => (
             <form
               key={key}
               className="mb-2 flex items-end gap-2"
               onSubmit={(event: FormEvent) => {
                 event.preventDefault()
-                const value = Number((event.target as HTMLFormElement).limit.value)
+                const raw = String((event.target as HTMLFormElement).limit.value).trim()
+                const value = raw === '' ? null : Number(raw)
                 void run(async () => {
-                  const result = await upsertTenantLimit(tenant.ulid, key, Number.isFinite(value) ? value : null, `Set ${key}`)
+                  const result = await upsertTenantLimit(tenant.ulid, key, value !== null && Number.isFinite(value) ? value : null, `Set ${key}`)
                   if (result.warning) {
                     setNotice(result.warning)
                   }

@@ -14,6 +14,7 @@ use App\Models\TenantLimitOverride;
 use App\Models\TenantSubscription;
 use App\Models\Warehouse;
 use App\Platform\FeatureCatalogue;
+use App\Platform\IntegrationUsageBudget;
 use App\Platform\LimitCatalogue;
 
 class TenantEntitlementService
@@ -94,7 +95,7 @@ class TenantEntitlementService
             ->first();
 
         if ($override) {
-            return $override->value;
+            return $override->value ?? LimitCatalogue::defaultFor($limitKey);
         }
 
         $subscription = $this->subscription($tenant);
@@ -104,7 +105,7 @@ class TenantEntitlementService
 
         $planLimit = $subscription->plan->limits?->firstWhere('limit_key', $limitKey);
 
-        return $planLimit?->value;
+        return $planLimit?->value ?? LimitCatalogue::defaultFor($limitKey);
     }
 
     public function usage(Tenant $tenant, string $limitKey): int
@@ -120,7 +121,7 @@ class TenantEntitlementService
                 ->where('tenant_id', $tenant->id)
                 ->where('status', DeviceStatus::Active)
                 ->count(),
-            default => 0,
+            default => str_starts_with($limitKey, 'service_') ? IntegrationUsageBudget::usage($tenant->id, str_replace(['service_', '_daily'], '', $limitKey)) : 0,
         };
     }
 

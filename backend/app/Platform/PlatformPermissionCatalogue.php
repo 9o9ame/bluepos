@@ -58,6 +58,8 @@ final class PlatformPermissionCatalogue
             ['platform.security.devices.revoke', 'Revoke platform devices', 'security', null],
             ['platform.settings.view', 'View platform settings', 'settings', null],
             ['platform.settings.manage', 'Manage platform settings', 'settings', null],
+            ['platform.integrations.view', 'View service integration status', 'integrations', null],
+            ['platform.integrations.manage', 'Configure and verify platform services', 'integrations', 'Recent MFA required; credentials are write-only.'],
         ];
     }
 

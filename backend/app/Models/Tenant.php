@@ -17,11 +17,14 @@ class Tenant extends Model
     /** @use HasFactory<TenantFactory> */
     use HasFactory, HasPublicUlid;
 
+    protected $hidden = ['integration_profiles', 'whatsapp_sender_hash'];
+
     protected function casts(): array
     {
         return [
             'status' => TenantStatus::class,
             'security_version' => 'integer',
+            'integration_profiles' => 'encrypted:array',
         ];
     }
 
@@ -57,7 +60,7 @@ class Tenant extends Model
         return $this->hasMany(Warehouse::class);
     }
 
-    public function subscription(): \Illuminate\Database\Eloquent\Relations\HasOne
+    public function subscription(): HasOne
     {
         return $this->hasOne(TenantSubscription::class);
     }

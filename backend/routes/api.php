@@ -65,6 +65,8 @@ use App\Http\Controllers\Api\SecuritySessionController;
 use App\Http\Controllers\Api\SubcategoryController;
 use App\Http\Controllers\Api\SupplierController;
 use App\Http\Controllers\Api\TenantEntitlementController;
+use App\Http\Controllers\Api\TenantServiceIntegrationController;
+use App\Http\Controllers\Api\TenantRealtimeController;
 use App\Http\Controllers\Api\UnitController;
 use App\Http\Controllers\Api\WarehouseController;
 use Illuminate\Support\Facades\Route;
@@ -161,6 +163,9 @@ Route::middleware(['auth:sanctum', 'tenant', 'throttle:auth'])->group(function (
     Route::delete('/report-headings/{reportHeadingUlid}', [ReportHeadingController::class, 'destroy']);
     Route::post('/report-headings/{reportHeadingUlid}/copy-to-others', [ReportHeadingController::class, 'copyToOthers']);
     Route::get('/settings/entitlements', [TenantEntitlementController::class, 'show']);
+    Route::get('/settings/service-integrations', [TenantServiceIntegrationController::class, 'index']);
+    Route::get('/settings/realtime', [TenantRealtimeController::class, 'show']);
+    Route::post('/settings/realtime/auth', [TenantRealtimeController::class, 'authorizePrivateChannel']);
     Route::get('/cash-sessions/current', [CashierShiftController::class, 'current']);
     Route::post('/cash-sessions/open', [CashierShiftController::class, 'open']);
     Route::post('/cash-sessions/{shiftUlid}/close', [CashierShiftController::class, 'close']);

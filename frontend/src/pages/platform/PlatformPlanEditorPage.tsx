@@ -77,8 +77,8 @@ export function PlatformPlanEditorPage() {
         ))}
       </div>
       <div className="rounded border border-slate-300 bg-white p-3 text-[12px]">
-        <h2 className="mb-2 font-semibold">Limits (blank = unlimited)</h2>
-        {['max_users', 'max_branches', 'max_warehouses', 'max_devices'].map((key) => (
+        <h2 className="mb-2 font-semibold">Limits (resource blank = unlimited; service blank = safe default)</h2>
+        {['max_users', 'max_branches', 'max_warehouses', 'max_devices', 'service_ai_daily', 'service_email_daily', 'service_sms_daily', 'service_whatsapp_daily', 'service_captcha_daily'].map((key) => (
           <label key={key} className="mb-2 block font-semibold">
             {key}
             <input

@@ -48,6 +48,7 @@ export function NotificationBell({ session, onOpenDevices }: {
   const preferenceKey = 'bluepos-notification-tone:' + scope
   const [tone, setTone] = useState(() => localStorage.getItem(preferenceKey) || '07')
   const [open, setOpen] = useState(false)
+  const [realtimeConnected,setRealtimeConnected]=useState(false)
   const [toast, setToast] = useState<DeviceAccessNotification | null>(null)
   const [ring, setRing] = useState(false)
   const known = useRef<Set<string> | null>(null)
@@ -72,12 +73,18 @@ export function NotificationBell({ session, onOpenDevices }: {
     queryKey: ['device-access-inbox', session.tenant.ulid, session.user.ulid, 1],
     queryFn: () => fetchDeviceAccessNotifications(1),
     enabled: isOwner,
+    refetchInterval: isOwner && !realtimeConnected ? 30000 : false,
+    refetchIntervalInBackground: false,
+  })
+  const realtime=useQuery({
+    queryKey:['tenant-realtime',session.tenant.ulid,session.membership.ulid],
+    queryFn:()=>apiFetch<{enabled:boolean;key?:string;cluster?:string}>('/api/settings/realtime',{busy:'none'}),
+    enabled:isOwner,staleTime:60000,
   })
 
   useEffect(() => {
-    const key = import.meta.env.VITE_PUSHER_APP_KEY
-    const cluster = import.meta.env.VITE_PUSHER_APP_CLUSTER
-    if (!isOwner || !key || !cluster) return
+    const {key,cluster,enabled}=realtime.data??{enabled:false}
+    if (!isOwner || !enabled || !key || !cluster) {setRealtimeConnected(false);return}
 
     const pusher = new Pusher(key, { cluster, forceTLS: true })
     const echo = new Echo({
@@ -87,7 +94,7 @@ export function NotificationBell({ session, onOpenDevices }: {
       client: pusher,
       authorizer: (channel: { name: string }) => ({
         authorize: (socketId: string, callback: (error: Error | null, data: { auth: string; channel_data?: string } | null) => void) => {
-          void apiFetch('/api/broadcasting/auth', {
+          void apiFetch('/api/settings/realtime/auth', {
             method: 'POST',
             busy: 'none',
             body: JSON.stringify({ socket_id: socketId, channel_name: channel.name }),
@@ -96,15 +103,24 @@ export function NotificationBell({ session, onOpenDevices }: {
       }),
     })
     const channel = 'bluepos.tenant.' + session.tenant.ulid + '.member.' + session.membership.ulid
+    const refresh=()=>{
+      void queryClient.invalidateQueries({ queryKey: ['device-access-inbox'] })
+      void queryClient.invalidateQueries({ queryKey: ['device-access-requests'] })
+    }
+    const stateChanged=({current}:{current:string})=>{setRealtimeConnected(current==='connected');if(current==='connected')refresh()}
+    pusher.connection.bind('state_change',stateChanged)
+    setRealtimeConnected(pusher.connection.state==='connected')
     echo.private(channel).listen('.device.access.requested', () => {
       void queryClient.invalidateQueries({ queryKey: ['device-access-inbox'] })
       void queryClient.invalidateQueries({ queryKey: ['device-access-requests'] })
     })
     return () => {
+      pusher.connection.unbind('state_change',stateChanged)
+      setRealtimeConnected(false)
       echo.leave(channel)
       pusher.disconnect()
     }
-  }, [isOwner, session.tenant.ulid, session.membership.ulid, queryClient])
+  }, [isOwner, session.tenant.ulid, session.membership.ulid, queryClient,realtime.data?.enabled,realtime.data?.key,realtime.data?.cluster])
 
   useEffect(() => {
     const handleTone = (event: Event) => {
@@ -202,7 +218,7 @@ export function NotificationBell({ session, onOpenDevices }: {
         aria-label={unread ? unread + ' unread notifications' : 'Notifications'}
         aria-expanded={open}
         aria-haspopup="dialog"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {setOpen((value) => !value);if(!open){void notices.refetch();if(realtime.isStale)void realtime.refetch()}}}
       >
         <Bell size={17} aria-hidden="true" />
         {unread > 0 ? <span className="bp-notification-count">{unread > 99 ? '99+' : unread}</span> : null}
