@@ -33,6 +33,7 @@ final class PlatformServiceIntegrationTest extends TestCase
         $this->assertStringNotContainsString($secret, $this->getJson($base)->assertOk()->getContent());
         $this->patchJson($base.'/ai/enabled', ['enabled' => true])->assertUnprocessable();
         $this->postJson($base.'/ai/verify')->assertOk()->assertJsonPath('verification_passed', true);
+        $this->assertLessThanOrEqual(5, abs(now()->getTimestamp() - PlatformServiceIntegration::query()->where('service', 'ai')->firstOrFail()->verified_at->getTimestamp()));
         Http::assertSent(fn ($request) => $request->url() === 'https://api.openai.com/v1/models' && $request->hasHeader('Authorization', 'Bearer '.$secret));
         $this->patchJson($base.'/ai/enabled', ['enabled' => true])->assertOk()->assertJsonPath('enabled', true);
         $this->assertStringNotContainsString($secret, PlatformAuditLog::query()->where('resource_type', 'platform_service_integration')->get()->toJson());

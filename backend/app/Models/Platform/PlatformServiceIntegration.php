@@ -13,6 +13,9 @@ final class PlatformServiceIntegration extends Model
 
     protected $hidden = ['credentials'];
 
+    // Retain explicit offset when PHP and PostgreSQL sessions use different timezones.
+    protected $dateFormat = 'Y-m-d H:i:sP';
+
     protected function casts(): array
     {
         return ['credentials' => 'encrypted:array', 'enabled' => 'boolean', 'verified_at' => 'immutable_datetime'];
