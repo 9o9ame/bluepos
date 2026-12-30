@@ -88,8 +88,11 @@ try {
     if(!$file||!is_file($file))fail('Usage: php sync.php <private-config.json> [--once]');
     $file=realpath($file);
     if(str_starts_with(str_replace('\\','/',$file),str_replace('\\','/',realpath(__DIR__.'/../..')).'/'))fail('Keep the credential configuration outside the Git repository.');
-    $cfg=json_decode(file_get_contents($file),true,512,JSON_THROW_ON_ERROR);
-    foreach(['server_url','device_ulid','gateway_token','host','port','protocol','username','password'] as $key){
+    $raw=file_get_contents($file);
+    $raw=str_starts_with($raw, "\xEF\xBB\xBF")?substr($raw,3):$raw;
+    try{$cfg=json_decode($raw,true,512,JSON_THROW_ON_ERROR);}catch(JsonException){fail('Invalid or empty gateway JSON. Download a fresh configuration from Attendance Machine settings.');}
+    if(!is_array($cfg))fail('Gateway JSON must be an object.');
+    foreach(['server_url','device_ulid','gateway_token'] as $key){
         if(!isset($cfg[$key])||trim((string)$cfg[$key])==='')fail('Missing required configuration field: '.$key);
     }
     $server=rtrim($cfg['server_url'],'/');$url=parse_url($server);
@@ -97,11 +100,20 @@ try {
         ||($url['scheme']!=='https'&&!($url['scheme']==='http'&&in_array($url['host'],['localhost','127.0.0.1'],true))))
         fail('BluePOS server URL must be HTTPS, or localhost HTTP for local testing.');
     if(!preg_match('/^[0-9A-HJKMNP-TV-Z]{26}$/iD',$cfg['device_ulid'])||!preg_match('/^[a-f0-9]{64}$/D',$cfg['gateway_token']))fail('Invalid gateway pairing data.');
+    $api=$server.'/api/attendance-gateway/'.$cfg['device_ulid'];
+    $gateway=['token'=>$cfg['gateway_token']];
+    $managed=($cfg['managed_configuration']??false)===true;
+    if($managed){
+        // Only the authenticated paired gateway can read its own server-managed machine settings.
+        $download=requestJson($api.'/configuration',null,$gateway)['json'];
+        if(!is_array($download))fail('Server-managed machine configuration unavailable. Configure the device in BluePOS.');
+        foreach(['host','port','protocol','username','password'] as $key)$cfg[$key]=$download[$key]??null;
+    }
+    foreach(['host','port','protocol','username','password'] as $key)if(!isset($cfg[$key])||trim((string)$cfg[$key])==='')fail('Machine settings incomplete. Configure the machine username and password in BluePOS.');
     if(!preg_match('/^[A-Za-z0-9.-]{1,253}$/D',$cfg['host'])||!in_array($cfg['protocol'],['http','https'],true)
         ||filter_var($cfg['port'],FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>65535]])===false)fail('Invalid machine connection settings.');
     $machine=$cfg['protocol'].'://'.$cfg['host'].':'.$cfg['port'];
-    $api=$server.'/api/attendance-gateway/'.$cfg['device_ulid'];
-    $credentials=['username'=>$cfg['username'],'password'=>$cfg['password']];$gateway=['token'=>$cfg['gateway_token']];
+    $credentials=['username'=>$cfg['username'],'password'=>$cfg['password']];
     $ca=$cfg['machine_ca_file']??null;if($ca!==null&&!is_file($ca))fail('Machine CA file is unavailable.');
     $cursorFile=$file.'.cursor.json';$lock=fopen($file.'.lock','c');
     if(!$lock||!flock($lock,LOCK_EX|LOCK_NB))fail('This gateway configuration is already running.');

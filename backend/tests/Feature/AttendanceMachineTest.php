@@ -127,4 +127,41 @@ final class AttendanceMachineTest extends TestCase
         $this->postJson('/api/attendance/devices', $data)->assertForbidden();
         $this->getJson('/api/attendance/events?device_ulid='.$foreign)->assertOk()->assertJsonPath('meta.total', 0);
     }
+
+    public function test_ui_stores_encrypted_machine_credentials_and_local_test_and_sync_are_scoped(): void
+    {
+        $this->signInOwner('attendance-ui')->assertOk();
+        $context=app(TenantContext::class);
+        $override=TenantFeatureOverride::query()->create(['tenant_id'=>$context->tenantId(),'feature_key'=>'attendance_machine','enabled'=>true,'reason'=>'UI fixture']);
+        $settings=['name'=>'Office fixture','model'=>'DS-K1T320EFWX','host'=>'192.168.1.77','port'=>80,'protocol'=>'http','connection_type'=>'local','enabled'=>true,'username'=>'fixture-admin','password'=>'fixture-private-machine-password'];
+        $response=$this->postJson('/api/attendance/devices',$settings)->assertOk()->assertJsonPath('credentials_configured',true);
+        $this->assertStringNotContainsString($settings['password'],$response->getContent());
+        $device=$response->json('ulid'); $base='/api/attendance/devices/'.$device;
+        $row=AttendanceDevice::query()->where('ulid',$device)->firstOrFail();
+        $this->assertSame($settings['password'],$row->device_credentials['password']);
+        $this->assertStringNotContainsString($settings['password'],(string)$row->getRawOriginal('device_credentials'));
+        $this->assertStringNotContainsString($settings['password'],$this->getJson('/api/attendance/devices')->assertOk()->getContent());
+        $this->postJson($base.'/test-connection')->assertForbidden();
+        config(['app.env'=>'local']);
+        $this->putJson($base.'/mappings',['mappings'=>[['membership_ulid'=>$context->membership()->ulid,'employee_device_id'=>'001001']]])->assertOk();
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        \Illuminate\Support\Facades\Http::fake([
+            'http://192.168.1.77*/ISAPI/System/deviceInfo'=>\Illuminate\Support\Facades\Http::response(['DeviceInfo'=>['model'=>'Fixture','serialNumber'=>'UI-SERIAL']]),
+            'http://192.168.1.77*/ISAPI/AccessControl/AcsEvent*'=>\Illuminate\Support\Facades\Http::response(['AcsEvent'=>['responseStatusStrg'=>'OK','totalMatches'=>1,'InfoList'=>[['major'=>5,'minor'=>75,'serialNo'=>12,'employeeNoString'=>'001001','time'=>now()->subMinute()->toIso8601String(),'attendanceStatus'=>'checkIn']]]]),
+        ]);
+        $this->postJson($base.'/test-connection')->assertOk()->assertJsonPath('serial','UI-SERIAL');
+        $this->postJson($base.'/sync-local')->assertOk()->assertJsonPath('inserted',1);
+        $this->postJson($base.'/sync-local')->assertOk()->assertJsonPath('duplicates',1);
+        $this->assertSame($context->membership()->id,AttendanceEvent::query()->where('attendance_device_id',$row->id)->firstOrFail()->membership_id);
+        $this->patchJson($base,array_replace($settings,['host'=>'192.168.1.78','username'=>'','password'=>'']))->assertUnprocessable();
+        $this->assertSame('192.168.1.77',$row->fresh()->host);
+        $pair=$this->postJson($base.'/pair')->assertOk();
+        $this->assertStringNotContainsString($settings['password'],$pair->getContent());
+        $url='https://localhost/api/attendance-gateway/'.$device.'/configuration';
+        $this->getJson($url,['Authorization'=>'Bearer '.str_repeat('0',64)])->assertUnauthorized();
+        $auth=['Authorization'=>'Bearer '.$pair->json('gateway_token')];
+        $this->getJson($url,$auth)->assertOk()->assertJsonPath('password',$settings['password']);
+        $override->update(['enabled'=>false]);
+        $this->getJson($url,$auth)->assertForbidden();
+    }
 }

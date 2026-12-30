@@ -101,6 +101,7 @@ Route::prefix('auth')->group(function () {
 
 // Separate device-scoped gateway authentication; no POS terminal credentials.
 Route::post('/attendance-cloud/{deviceUlid}/{token}', [AttendanceGatewayController::class, 'cloud'])->middleware('throttle:120,1')->where('token', '[a-f0-9]{64}');
+Route::get('/attendance-gateway/{deviceUlid}/configuration', [AttendanceGatewayController::class, 'configuration'])->middleware('throttle:30,1');
 Route::post('/attendance-gateway/{deviceUlid}/heartbeat', [AttendanceGatewayController::class, 'heartbeat'])->middleware('throttle:120,1');
 Route::post('/attendance-gateway/{deviceUlid}/events', [AttendanceGatewayController::class, 'ingest'])->middleware('throttle:120,1');
 
@@ -175,6 +176,8 @@ Route::middleware(['auth:sanctum', 'tenant', 'throttle:auth'])->group(function (
         Route::get('/devices', [AttendanceDeviceController::class, 'index']);
         Route::post('/devices', [AttendanceDeviceController::class, 'store']);
         Route::patch('/devices/{deviceUlid}', [AttendanceDeviceController::class, 'update']);
+        Route::post('/devices/{deviceUlid}/test-connection', [AttendanceDeviceController::class, 'testConnection'])->middleware('throttle:10,1');
+        Route::post('/devices/{deviceUlid}/sync-local', [AttendanceDeviceController::class, 'syncLocal'])->middleware('throttle:5,1');
         Route::post('/devices/{deviceUlid}/pair', [AttendanceDeviceController::class, 'pair']);
         Route::post('/devices/{deviceUlid}/cloud-pair', [AttendanceDeviceController::class, 'cloudPair']);
         Route::post('/devices/{deviceUlid}/cloud-unpair', [AttendanceDeviceController::class, 'cloudUnpair']);
