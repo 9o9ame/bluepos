@@ -6,6 +6,7 @@ use App\Actions\Sales\BuildSaleReturnEffectiveSnapshotAction;
 use App\Enums\SaleReturnStatus;
 use App\Models\SaleReturn;
 use App\Models\Sale;
+use App\Models\InvoiceVoucherAllocation;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -20,15 +21,20 @@ class SaleResource extends JsonResource
     public function toArray(Request $request): array
     {
         $paidAmount = '0.0000';
+        $cashPaid='0.0000';
 
         if ($this->relationLoaded('payments')) {
             foreach ($this->payments as $payment) {
                 $paidAmount = bcadd($paidAmount, (string) $payment->amount, 4);
+                if($payment->method->value!=='credit') $cashPaid=bcadd($cashPaid,(string)$payment->amount,4);
             }
         } elseif ($this->getAttribute('paid_amount') !== null) {
             $paidAmount = bcadd((string) $this->getAttribute('paid_amount'), '0', 4);
+            $cashPaid=(string)($this->getAttribute('cash_paid_amount')??$this->payments()->where('method','!=','credit')->sum('amount'));
         }
 
+        $allocated=(string)($this->getAttribute('voucher_allocated_amount')??InvoiceVoucherAllocation::totalFor($this->resource));
+        $paidAmount=InvoiceVoucherAllocation::saleCheckoutPaid($this->resource,$paidAmount,$cashPaid,$allocated);
         $returnedAmount = '0.0000';
 
         if ($this->getAttribute('returned_amount') !== null) {
@@ -83,6 +89,7 @@ class SaleResource extends JsonResource
             'document_number' => $this->document_number,
             'status' => $this->status->value,
             'sale_date' => $revisionSnapshot['sale_date'] ?? $this->sale_date?->toDateString(),
+            'due_date'=>$this->due_date?->toDateString(),
             'price_type' => $revisionSnapshot['price_type'] ?? $this->price_type?->value,
             'subtotal' => $revisionSnapshot['subtotal'] ?? $this->subtotal,
             'discount_amount' => $revisionSnapshot['discount_amount'] ?? $this->discount_amount,
@@ -98,6 +105,7 @@ class SaleResource extends JsonResource
             'returned_amount' => $returnedAmount,
             'net_sale_total' => $netSaleTotal,
             'paid_amount' => $paidAmount,
+            'voucher_allocated_amount'=>bcadd($allocated,'0',4),
             'balance_due' => $balanceDue,
             'customer_name' => $revisionSnapshot['customer_name'] ?? $this->customer_name,
             'customer_phone' => $revisionSnapshot['customer_phone'] ?? $this->customer_phone,

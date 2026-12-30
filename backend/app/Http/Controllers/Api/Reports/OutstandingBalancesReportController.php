@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Reports;
 
 use App\Accounting\AccountBalanceCalculator;
+use App\Accounting\InvoiceAging;
 use App\Authz\PermissionService;
 use App\Enums\JournalStatus;
 use App\Exceptions\ApiException;
@@ -23,6 +24,7 @@ final class OutstandingBalancesReportController extends Controller
     public function __construct(
         private readonly PermissionService $permissions,
         private readonly AccountBalanceCalculator $calculator,
+        private readonly InvoiceAging $aging,
     ) {}
 
     public function __invoke(Request $request, TenantContext $context): array
@@ -120,8 +122,9 @@ final class OutstandingBalancesReportController extends Controller
             ->groupBy('receipt_lines.account_id')->get()->keyBy('account_id');
         $asOfDate = \Carbon\CarbonImmutable::createFromFormat('Y-m-d', $input['as_of'])->startOfDay();
 
+        $aging=($input['mode']??'address')==='current_future'?$this->aging->many($context,collect($page->items()),$input['as_of']):[];
         $pageTotal = '0.0000';
-        $rows = collect($page->items())->map(function (Account $account) use ($balances, $lastSales, $receipts, $asOfDate, $type, &$pageTotal): array {
+        $rows = collect($page->items())->map(function (Account $account) use ($balances, $lastSales, $receipts, $asOfDate, $type, $aging, &$pageTotal): array {
             $party = $type === 'customer' ? $account->customer : $account->supplier;
             $balance = $balances->get($account->id);
             $signed = $this->calculator->money($this->calculator->signedEffect(
@@ -134,6 +137,12 @@ final class OutstandingBalancesReportController extends Controller
             $daysSinceReceipt = $lastReceipt === null ? null
                 : (int) \Carbon\CarbonImmutable::parse($lastReceipt)->diffInDays($asOfDate);
 
+            $due=$aging[$account->id]??null;
+            // If the party ledger aggregate and source reader disagree, do not
+            // publish invented aging buckets. No historical adjustment occurs.
+            $reconciled=$due!==null && bccomp($signed,$due['ledger_balance'],4)===0;
+            $onlyUnknown=$reconciled && !collect($due['invoices'])->contains(fn($invoice)=>$invoice['due_date']!==null)
+                && (bccomp($due['undated_due'],'0',4)!==0 || bccomp($due['unallocated_balance'],'0',4)!==0);
             return [
                 'account_ulid' => $account->ulid,
                 'party_ulid' => $party?->ulid,
@@ -152,9 +161,15 @@ final class OutstandingBalancesReportController extends Controller
                 'days_since_receipt' => $daysSinceReceipt,
                 'received_amount' => $receipt
                     ? bcadd((string) $receipt->received_total, '0', 4) : null,
-                'current_due' => null,
-                'future_due' => null,
-                'due_unavailable_reason' => 'No verified invoice-level due-date allocation is available.',
+                'current_due'=>$reconciled&&!$onlyUnknown?$due['current_due']:null,
+                'future_due'=>$reconciled&&!$onlyUnknown?$due['future_due']:null,
+                'undated_due'=>$reconciled?$due['undated_due']:null,
+                'unallocated_balance'=>$reconciled?$due['unallocated_balance']:null,
+                'open_invoices'=>$reconciled?$due['invoices']:[],
+                'due_unavailable_reason'=>$reconciled
+                    ? ((bccomp($due['undated_due'],'0',4)!==0||bccomp($due['unallocated_balance'],'0',4)!==0)
+                        ? 'Undated invoices and unapplied ledger balances are shown separately; no historical allocation is inferred.' : null)
+                    : 'Invoice sources cannot be reconciled to this exact account ledger.',
             ];
         })->values()->all();
 
@@ -170,7 +185,8 @@ final class OutstandingBalancesReportController extends Controller
             'total' => $page->total(),
             'limitations' => [
                 'Balances use posted journal lines for the selected branch up to the as-of date.',
-                'Current and future due are unavailable until due-date and settlement allocations are verified.',
+                'Current due includes verified open invoices due on or before the date; future due includes those due later.',
+                'Undated invoice balances and unapplied ledger balances remain separate. No historic FIFO allocation is inferred.',
                 'Page balance total is limited to the displayed page, not all parties.',
             ],
         ]];

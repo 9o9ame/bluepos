@@ -11,6 +11,7 @@ use App\Models\DocumentRevision;
 use App\Models\JournalEntry;
 use App\Models\PurchaseInvoice;
 use App\Models\PurchasePayment;
+use App\Models\InvoiceVoucherAllocation;
 use App\Models\PurchaseReturn;
 use App\Security\AuditLogger;
 use App\Tenancy\TenantContext;
@@ -130,6 +131,7 @@ class AmendPurchaseInvoiceAction
                 4,
             );
 
+            $paidAmount=bcadd($paidAmount,InvoiceVoucherAllocation::totalFor($invoice),4);
             if (bccomp((string) $prepared['header']['grand_total'], $paidAmount, 4) < 0) {
                 throw new ApiException(
                     'PURCHASE_AMENDMENT_BELOW_PAID',

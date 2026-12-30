@@ -11,6 +11,7 @@ use App\Models\DocumentRevision;
 use App\Models\JournalEntry;
 use App\Models\Sale;
 use App\Models\SalePayment;
+use App\Models\InvoiceVoucherAllocation;
 use App\Models\SaleReturn;
 use App\Security\AuditLogger;
 use App\Tenancy\TenantContext;
@@ -131,14 +132,7 @@ class AmendSaleAction
             // aggregate queries, and CollectSalePaymentAction locks this same
             // sale row before it can insert a payment, so a plain aggregate is
             // safe after the sale lock has been acquired.
-            $paidAmount = bcadd(
-                (string) SalePayment::query()
-                    ->forTenant($tenantId)
-                    ->where('sale_id', $sale->id)
-                    ->sum('amount'),
-                '0',
-                4,
-            );
+            $paidAmount = InvoiceVoucherAllocation::saleCheckoutPaid($sale);
 
             if (bccomp((string) $prepared['grand_total'], $paidAmount, 4) < 0) {
                 throw new ApiException(

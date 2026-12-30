@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Accounting;
 
 use App\Accounting\AccountBalanceCalculator;
 use App\Actions\Accounting\ManageVoucherAction;
+use App\Accounting\VoucherInvoiceAllocator;
 use App\Authz\PermissionService;
 use App\Enums\JournalStatus;
 use App\Exceptions\ApiException;
@@ -233,6 +234,21 @@ class VoucherController extends Controller
         return ['data' => array_values($rows)];
     }
 
+    public function allocationSuggestions(Request $request,TenantContext $context,VoucherInvoiceAllocator $allocator):array
+    {
+        $this->requirePermission('accounting.journal.view');
+        $this->requirePermission('vouchers.create');
+        $data=$request->validate([
+            'account_ulid'=>['required','string','size:26'],
+            'type'=>['required','in:payment,receiving'],
+            'entry_date'=>['required','date_format:Y-m-d'],
+            'amount'=>['required','regex:/^\d{1,16}(?:\.\d{1,4})?$/','numeric','gt:0'],
+        ]);
+        $account=Account::query()->forTenant($context->tenantId())->where('ulid',$data['account_ulid'])->where('is_active',true)->first();
+        abort_unless($account,404);
+        return $allocator->suggest($account,$data['type'],$data['entry_date'],(string)$data['amount']);
+    }
+
     public function store(Request $request, ManageVoucherAction $vouchers): JsonResponse
     {
         $this->requirePermission('vouchers.create');
@@ -295,6 +311,9 @@ class VoucherController extends Controller
             'lines' => ['required', 'array', 'min:1', 'max:100'],
             'lines.*.account_ulid' => ['required', 'string', 'size:26'],
             'lines.*.narration' => ['nullable', 'string', 'max:500'],
+            'lines.*.allocations'=>['sometimes','array','max:100'],
+            'lines.*.allocations.*.invoice_ulid'=>['required','string','size:26'],
+            'lines.*.allocations.*.amount'=>['required','regex:/^\d{1,16}(?:\.\d{1,4})?$/','numeric','gt:0'],
             'lines.*.amount' => ['nullable', 'regex:/^(?:0|[1-9]\d*)(?:\.\d{1,4})?$/'],
             'lines.*.debit' => ['nullable', 'regex:/^(?:0|[1-9]\d*)(?:\.\d{1,4})?$/'],
             'lines.*.credit' => ['nullable', 'regex:/^(?:0|[1-9]\d*)(?:\.\d{1,4})?$/'],
@@ -330,7 +349,7 @@ class VoucherController extends Controller
      */
     private function payload(JournalEntry $entry): array
     {
-        $entry->loadMissing(['lines' => fn ($line) => $line->orderBy('sort_order'), 'lines.account.accountType']);
+        $entry->loadMissing(['lines' => fn ($line) => $line->orderBy('sort_order'), 'lines.account.accountType','lines.invoiceAllocations.sale','lines.invoiceAllocations.purchaseInvoice']);
 
         $debit = '0.0000';
         $credit = '0.0000';
@@ -372,6 +391,11 @@ class VoucherController extends Controller
                 'debit' => (string) $line->debit,
                 'credit' => (string) $line->credit,
                 'party_type' => $line->supplier_id ? 'vendor' : ($line->customer_id ? 'customer' : 'account'),
+                'allocations'=>$line->invoiceAllocations->map(fn($allocation)=>[
+                    'invoice_ulid'=>$allocation->sale?->ulid??$allocation->purchaseInvoice?->ulid,
+                    'document_number'=>$allocation->sale?->document_number??$allocation->purchaseInvoice?->document_number,
+                    'amount'=>(string)$allocation->amount,
+                ])->values()->all(),
             ])->values()->all(),
         ];
     }

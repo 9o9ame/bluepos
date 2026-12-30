@@ -32,7 +32,7 @@
 | RR-3 | Product GL grid | Product Opening/Debit/Credit/Closing by date, print/CSV, optionally category | Opening + signed movements = closing incl negatives, amendments, tenant/warehouse and dates, page-independent totals | **IMPLEMENTED IN SOURCE; TESTS + BROWSER PENDING** |
 | RR-4 | Stock Activity Between Dates | Category stock balance, document-wise stock, sales-and-stock formats with source-linked qty/value | Three separate modes; posting reconciliation, signed returns, document linkage, no stock double count | **SALE/PURCHASE + RETURN VALUE RECONCILIATION VERIFIED; BROWSER/REFERENCE ACCEPTANCE PENDING** |
 | RR-5 | Daily/Monthly Product Profit/Loss | Product gross P/L: sale qty, revenue, movement-snapshot COGS, rates, amount/margin; day/month group options | Missing cost -> unavailable, not 0; returns, price discounts, precision; reconcile sales vs posted movement costs; distinguish net ledger statement | **EXISTING GROSS-PROFIT CORE + RATES + CURRENT-MONTH SELECTION; VALIDATION PENDING** |
-| RR-6 | Outstanding Balances (3 modes) | Ledger as-of positions, phone/address contact variant, current/future due only when supported | Posted journal balances match ledger, date cutoff, Dr/Cr sign, tenant RBAC, missing due/last sale blanks, no unauthorized PII | **SOURCE IMPLEMENTED; due-age allocation unavailable; tests pending** |
+| RR-6 | Outstanding Balances (3 modes) | Ledger as-of positions, phone/address contact variant, current/future due only when supported | Posted journal balances match ledger, date cutoff, Dr/Cr sign, tenant RBAC, missing due/last sale blanks, no unauthorized PII | **INVOICE AGING + EDITABLE FIFO IMPLEMENTED; focused tests pass; browser/CI acceptance pending** |
 | RR-7 | Vendor/Customer Ledger Options | Account selection, dates, document selection, summary/detail, existing ledger reuse | Open/running/closing, debit credit polarity, opening and posting controls, cross-tenant denial | **EXISTING CORE CONFIRMED; PDF PARITY + TESTS PENDING** |
 | RR-8 | Inactive Customers | Last sale date, adjustable inactivity, customer filters supported by schema | No sale vs cancelled/unposted, inclusivity, balance visibility RBAC | **SOURCE IMPLEMENTED; tests/browser pending** |
 | RR-9 | Salesman Commissions | Configured commission basis, salesman allocations, sales/returns, totals | Do not invent commission %; nullable rates until verified, discounts/cost RBAC, posted-only calculation | BLOCKED ON COMMISSION RULE/SOURCE VERIFICATION |
@@ -148,6 +148,8 @@ Backend tests only after change-specific test file is named; use `$env:APP_ENV='
 - Zero signed quantity yields unavailable unit rates; any unverified historical cost makes total cost rate and total margin unavailable instead of inventing values.
 - Added `ProductDailyReportsTest` assertions for weighted totals and missing-cost null treatment.
 - Source: `ProductDailyReportsController.php`, `ProductDailyReportPage.tsx`, `ProductDailyReportsTest.php`. No migration or `main` change. PDF visual acceptance remains pending; CI must pass before validation claim.
+
+See [RR-6 invoice aging / editable FIFO settlement](BLUEPOS_OUTSTANDING_AGING.md) for the December 30 implementation and current acceptance status.
 
 ## RR-6 as-of receipt/reversal regression — 2026-11-08
 

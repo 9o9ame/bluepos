@@ -13,6 +13,7 @@ class AmendSaleRequest extends StoreSaleRequest
 
         unset(
             $rules['sale_date'],
+            $rules['due_date'],
             $rules['customer_ulid'],
             $rules['customer_name'],
             $rules['customer_phone'],

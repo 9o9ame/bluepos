@@ -16,6 +16,7 @@ use App\Models\JournalEntry;
 use App\Models\JournalLine;
 use App\Models\PurchaseInvoice;
 use App\Models\PurchasePayment;
+use App\Models\InvoiceVoucherAllocation;
 use App\Models\PurchaseReturn;
 use App\Security\AuditLogger;
 use App\Tenancy\TenantContext;
@@ -233,6 +234,8 @@ class PayPurchaseInvoiceAction
             '0',
             4,
         );
+
+        $paid=bcadd($paid,InvoiceVoucherAllocation::totalFor($invoice),4);
 
         $returned = bcadd(
             (string) PurchaseReturn::query()

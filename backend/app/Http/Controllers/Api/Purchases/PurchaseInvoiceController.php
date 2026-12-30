@@ -19,6 +19,7 @@ use App\Http\Resources\Purchases\PurchaseInvoiceLineResource;
 use App\Http\Resources\Purchases\PurchaseInvoiceResource;
 use App\Http\Resources\Purchases\PurchasePaymentResource;
 use App\Models\PurchaseInvoice;
+use App\Models\InvoiceVoucherAllocation;
 use App\Models\PurchaseInvoiceLine;
 use App\Models\PurchasePayment;
 use App\Tenancy\TenantContext;
@@ -52,6 +53,7 @@ class PurchaseInvoiceController extends Controller
             ->where('warehouse_id', $tenantContext->warehouseId())
             ->with(['supplier', 'branch', 'warehouse', 'latestRevision'])
             ->withSum('payments as paid_amount', 'amount')
+            ->addSelect(['voucher_allocated_amount'=>InvoiceVoucherAllocation::postedQuery($tenantContext->tenantId(),$tenantContext->branchId())->whereColumn('a.purchase_invoice_id','purchase_invoices.id')->selectRaw('COALESCE(SUM(a.amount),0)')])
             ->withSum([
                 'purchaseReturns as returned_amount' => fn ($query) => $query
                     ->where('status', PurchaseReturnStatus::Posted->value),
