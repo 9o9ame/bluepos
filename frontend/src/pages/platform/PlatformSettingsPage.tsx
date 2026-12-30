@@ -1,9 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
+import { usePlatformCan } from '../../features/platform/usePlatformCan'
+import { UiButton } from '../../components/ui/UiButton'
+import { PlatformAttendanceSettings } from '../../components/platform/PlatformAttendanceSettings'
+import { PlatformServiceIntegrationsPage } from './PlatformServiceIntegrationsPage'
 import { fetchPlatformSettings } from '../../api/platform'
 
 export function PlatformSettingsPage() {
   const query = useQuery({ queryKey: ['platform', 'settings'], queryFn: fetchPlatformSettings })
   const data = query.data
+  const [params,setParams]=useSearchParams()
+  const tab=params.get('tab')??'general'
+  const canIntegrations=usePlatformCan('platform.integrations.view')
+  const canAttendance=usePlatformCan('platform.tenants.view')
 
   return (
     <section className="space-y-4">
@@ -11,7 +20,14 @@ export function PlatformSettingsPage() {
       <p className="text-[12px] text-slate-600">
         Global BluePOS configuration. Personal password, MFA, and sessions are under My Account.
       </p>
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="flex gap-2 flex-wrap">
+        <UiButton variant={tab==='general'?'primary':'info'} onClick={()=>setParams({})}>General</UiButton>
+        {canAttendance&&<UiButton variant={tab==='attendance'?'primary':'info'} onClick={()=>setParams({tab:'attendance'})}>Attendance Machine</UiButton>}
+        {canIntegrations&&<UiButton variant={tab==='services'?'primary':'info'} onClick={()=>setParams({tab:'services'})}>Service Integrations</UiButton>}
+      </div>
+      {tab==='attendance'&&canAttendance&&<PlatformAttendanceSettings/>}
+      {tab==='services'&&canIntegrations&&<PlatformServiceIntegrationsPage/>}
+      {tab==='general'&&<div className="grid gap-3 md:grid-cols-2">
         <article className="rounded border border-slate-300 bg-white p-3 text-[12px]">
           <h2 className="font-semibold">General</h2>
           <p>{data?.general.product ?? 'BluePOS Platform'}</p>
@@ -28,10 +44,10 @@ export function PlatformSettingsPage() {
           <p>Recent MFA window: {data?.security.session.recent_mfa_minutes ?? 30} minutes</p>
         </article>
         <article className="rounded border border-slate-300 bg-white p-3 text-[12px]">
-          <h2 className="font-semibold">Coming later</h2>
-          <p>Tenant defaults, subscription defaults, and email configuration are not editable here. SMTP secrets are never shown in the browser.</p>
+          <h2 className="font-semibold">Service configuration</h2>
+          <p>Configure provider integrations and tenant attendance access using the settings tabs. Existing secrets are never displayed.</p>
         </article>
-      </div>
+      </div>}
     </section>
   )
 }

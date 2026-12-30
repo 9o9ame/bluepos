@@ -2,7 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Attendance\AttendanceMemberships;
+use App\Attendance\AttendanceEventWriter;
+use App\Attendance\LocalAttendanceSync;
 use App\Attendance\HikvisionCloudNotification;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
@@ -16,7 +17,17 @@ use Illuminate\Validation\ValidationException;
 
 final class AttendanceGatewayController extends Controller
 {
-    public function __construct(private readonly TenantEntitlementService $entitlements, private readonly AttendanceMemberships $memberships) {}
+    public function __construct(private readonly TenantEntitlementService $entitlements, private readonly AttendanceEventWriter $writer) {}
+
+    public function configuration(Request $request, string $deviceUlid): \Illuminate\Http\JsonResponse
+    {
+        abort_unless($request->secure() || app(LocalAttendanceSync::class)->available($request), 403);
+        return DB::transaction(function () use ($request, $deviceUlid) {
+            $row = $this->authorized($request, $deviceUlid);
+            if (!$row->device_credentials) throw new ApiException('ATTENDANCE_CREDENTIALS_REQUIRED', 'Configure the machine credentials in Attendance Machine settings.', 422);
+            return response()->json(['host'=>$row->host,'port'=>(int)$row->port,'protocol'=>$row->protocol,'username'=>$row->device_credentials['username'],'password'=>$row->device_credentials['password']])->header('Cache-Control','no-store');
+        });
+    }
 
     public function heartbeat(Request $request, string $deviceUlid): array
     {
@@ -57,7 +68,7 @@ final class AttendanceGatewayController extends Controller
             if (! $row->connection_ok || ! $row->reported_serial || ! hash_equals($row->reported_serial, $data['serial']) || ! $row->last_connected_at || $row->last_connected_at->lt(now()->subMinutes(10))) {
                 throw new ApiException('ATTENDANCE_CONNECTION_REQUIRED', 'Verify the paired device connection first.', 409);
             }
-            $result = $this->writeEvents($row, $data['events']);
+            $result = $this->writer->write($row, $data['events']);
             $row->last_seen_at = now();
             $row->save();
 
@@ -78,54 +89,13 @@ final class AttendanceGatewayController extends Controller
                 throw new ApiException('ATTENDANCE_DEVICE_CHANGED', 'Cloud device serial differs from verified gateway serial.', 409);
             }
             $event = app(HikvisionCloudNotification::class)->parse($request, $row->cloud_serial);
-            $result = $event === null ? ['inserted' => 0, 'duplicates' => 0, 'unmapped' => 0] : $this->writeEvents($row, [$event]);
+            $result = $event === null ? ['inserted' => 0, 'duplicates' => 0, 'unmapped' => 0] : $this->writer->write($row, [$event]);
             $row->cloud_last_seen_at = now();
             $row->cloud_last_result = $event === null ? 'non_attendance' : ($result['inserted'] ? 'event_received' : 'duplicate');
             $row->save();
 
             return ['accepted' => true] + $result;
         });
-    }
-
-    private function writeEvents(AttendanceDevice $row, array $events): array
-    {
-        $mapping = collect($row->employee_mappings ?? [])->keyBy('employee_device_id');
-        $members = $this->memberships->eligible((int) $row->tenant_id, (int) $row->branch_id)
-            ->whereIn('ulid', $mapping->pluck('membership_ulid')->all())->get(['id', 'ulid'])->keyBy('ulid');
-        $existing = AttendanceEvent::query()->where('attendance_device_id', $row->id)->whereIn('event_key', array_column($events, 'event_key'))->get()->keyBy('event_key');
-        $inserted = 0;
-        $duplicates = 0;
-        $unmapped = 0;
-        $latest = $row->last_event_at;
-        foreach ($events as $event) {
-            $time = $this->timestamp($event['occurred_at']);
-            $prior = $existing->get($event['event_key']);
-            if ($prior) {
-                if ($prior->employee_device_id !== $event['employee_device_id'] || ! $prior->occurred_at->equalTo($time) || $prior->direction !== $event['direction']) {
-                    throw new ApiException('ATTENDANCE_EVENT_CONFLICT', 'An event reference was reused with different attendance evidence.', 409);
-                }
-                $duplicates++;
-
-                continue;
-            }
-            $member = $members->get($mapping->get($event['employee_device_id'])['membership_ulid'] ?? null);
-            AttendanceEvent::query()->create([
-                'tenant_id' => $row->tenant_id, 'branch_id' => $row->branch_id, 'attendance_device_id' => $row->id,
-                'membership_id' => $member?->id, 'event_key' => $event['event_key'], 'employee_device_id' => $event['employee_device_id'],
-                // Store second-resolution UTC timestamps to match the physical device event.
-                'occurred_at' => $time, 'direction' => $event['direction'], 'received_at' => now(),
-            ]);
-            $inserted++;
-            if (! $member) {
-                $unmapped++;
-            }
-            if (! $latest || $time->gt($latest)) {
-                $latest = $time;
-            }
-        }
-        $row->last_event_at = $latest;
-
-        return ['inserted' => $inserted, 'duplicates' => $duplicates, 'unmapped' => $unmapped];
     }
 
     private function authorized(Request $request, string $deviceUlid): AttendanceDevice
@@ -145,24 +115,4 @@ final class AttendanceGatewayController extends Controller
         return $device;
     }
 
-    private function timestamp(string $value): CarbonImmutable
-    {
-        // PHP can normalize impossible dates; reject warnings and require
-        // the originally supplied timezone offset. Device clock drift fails closed.
-        try {
-            $parsed = new \DateTimeImmutable($value);
-            $errors = \DateTimeImmutable::getLastErrors();
-            if ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0)) {
-                throw new \RuntimeException;
-            }
-            $time = CarbonImmutable::instance($parsed)->utc()->startOfSecond();
-            if ($time->year < 2000 || $time->gt(now()->addMinutes(10))) {
-                throw new \RuntimeException;
-            }
-
-            return $time;
-        } catch (\Throwable) {
-            throw ValidationException::withMessages(['occurred_at' => 'Supply a valid device event timestamp with timezone. Check the device clock.']);
-        }
-    }
 }

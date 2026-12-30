@@ -43,6 +43,7 @@ final class AttendanceDeviceController extends Controller
     {
         $this->manage();
         $data = $this->settings($request);
+        $data = $this->withCredentials($data);
         $row = AttendanceDevice::query()->create($data + ['tenant_id' => $this->context->tenantId(), 'branch_id' => $this->context->branchId(), 'employee_mappings' => []]);
         $this->log('ATTENDANCE_DEVICE_CREATED', $row);
 
@@ -57,7 +58,19 @@ final class AttendanceDeviceController extends Controller
         return DB::transaction(function () use ($deviceUlid, $data) {
             $row = $this->devices()->where('ulid', $deviceUlid)->lockForUpdate()->firstOrFail();
             $networkChanged = $row->host !== $data['host'] || (int) $row->port !== $data['port'] || $row->protocol !== $data['protocol'];
+            $oldCredentials = $row->device_credentials ?? [];
+            // Never silently send an existing secret to a newly configured network address.
+            if ($networkChanged && !empty($oldCredentials) && (empty($data['username']) || empty($data['password']))) {
+                throw ValidationException::withMessages(['password' => 'Re-enter machine credentials when changing its network address.']);
+            }
+            $data = $this->withCredentials($data, $oldCredentials, $networkChanged);
+            $credentialsChanged = ($data['device_credentials'] ?? $oldCredentials) !== $oldCredentials;
             $row->fill($data);
+            if ($credentialsChanged) {
+                $row->gateway_token_hash = null;
+                $row->connection_ok = null;
+                $row->last_connected_at = null;
+            }
             if ($networkChanged) {
                 // Existing gateway may have cached old configuration; require new pairing.
                 $row->gateway_token_hash = null;
@@ -70,6 +83,7 @@ final class AttendanceDeviceController extends Controller
                 $row->last_seen_at = null;
                 $row->reported_serial = null;
                 $row->reported_model = null;
+                $row->local_sync_cursor_at = null;
             }
             $row->save();
             $this->log('ATTENDANCE_DEVICE_UPDATED', $row);
@@ -78,7 +92,7 @@ final class AttendanceDeviceController extends Controller
         });
     }
 
-    public function pair(string $deviceUlid): array
+    public function pair(string $deviceUlid): JsonResponse
     {
         $this->manage();
 
@@ -92,7 +106,7 @@ final class AttendanceDeviceController extends Controller
             $row->save();
             $this->log('ATTENDANCE_GATEWAY_PAIRED', $row);
 
-            return ['device_ulid' => $row->ulid, 'gateway_token' => $token, 'host' => $row->host, 'port' => (int) $row->port, 'protocol' => $row->protocol];
+            return response()->json(['device_ulid' => $row->ulid, 'gateway_token' => $token, 'host' => $row->host, 'port' => (int) $row->port, 'protocol' => $row->protocol])->header('Cache-Control','no-store');
         });
     }
 
@@ -109,6 +123,22 @@ final class AttendanceDeviceController extends Controller
 
             return $this->safe($row);
         });
+    }
+
+    public function testConnection(Request $request, string $deviceUlid, \App\Attendance\LocalAttendanceSync $service): array
+    {
+        $this->manage();
+        $row=$this->devices()->where('ulid',$deviceUlid)->firstOrFail();
+        return $service->run($row,$request,false);
+    }
+
+    public function syncLocal(Request $request, string $deviceUlid, \App\Attendance\LocalAttendanceSync $service): array
+    {
+        $this->manage();
+        $row=$this->devices()->where('ulid',$deviceUlid)->firstOrFail();
+        $result=$service->run($row,$request,true);
+        $this->log('ATTENDANCE_LOCAL_SYNCED',$row);
+        return $result;
     }
 
     public function cloudPair(Request $request, string $deviceUlid): JsonResponse
@@ -153,6 +183,7 @@ final class AttendanceDeviceController extends Controller
         $this->manage();
         $data = $request->validate([
             'mappings' => ['present', 'array', 'max:1000'],
+            'mappings.*' => ['array:employee_device_id,membership_ulid'],
             'mappings.*.employee_device_id' => ['required', 'string', 'max:80', 'distinct', 'regex:/^[A-Za-z0-9_.:@-]+$/D'],
             'mappings.*.membership_ulid' => ['required', 'string', 'size:26', 'distinct'],
         ]);
@@ -207,10 +238,33 @@ final class AttendanceDeviceController extends Controller
             'name' => ['required', 'string', 'max:120'], 'model' => ['nullable', 'string', 'max:100'],
             // No server connection or URL fetch from this untrusted address.
             'host' => ['required', 'string', 'max:253', 'regex:/^[A-Za-z0-9.-]+$/D'],
+            'connection_type' => ['sometimes','in:local,cloud'], 'username' => ['nullable','string','max:128'], 'password' => ['nullable','string','max:256'],
             'port' => ['required', 'integer', 'between:1,65535'], 'protocol' => ['required', 'in:http,https'], 'enabled' => ['required', 'boolean'],
         ]);
         $data['port'] = (int) $data['port'];
 
+        return $data;
+    }
+
+    private function withCredentials(array $data, array $existing = [], bool $reset = false): array
+    {
+        $username = $data['username'] ?? null;
+        $password = $data['password'] ?? null;
+        unset($data['username'], $data['password']);
+        if ($reset) $existing = [];
+        if ($username !== null || $password !== null) {
+            if ($username !== null && $username !== ($existing['username'] ?? null) && $password === null) {
+                throw ValidationException::withMessages(['password'=>'Enter the password when changing the machine username.']);
+            }
+            $user = $username ?? ($existing['username'] ?? null);
+            $secret = $password ?? ($existing['password'] ?? null);
+            if (!is_string($user) || $user === '' || !is_string($secret) || $secret === '') {
+                throw ValidationException::withMessages(['password' => 'Enter the machine username and password together.']);
+            }
+            $data['device_credentials'] = ['username' => $user, 'password' => $secret];
+        } elseif ($reset) {
+            $data['device_credentials'] = null;
+        }
         return $data;
     }
 
@@ -231,12 +285,16 @@ final class AttendanceDeviceController extends Controller
 
     private function safe(AttendanceDevice $row): array
     {
+        $mappings = collect($row->employee_mappings ?? []);
+        $members = $this->memberships->eligible((int)$row->tenant_id,(int)$row->branch_id)->whereIn('ulid',$mappings->pluck('membership_ulid')->all())->with('user')->get()->keyBy('ulid');
+        $publicMappings=$mappings->map(fn($map)=>['membership_ulid'=>$map['membership_ulid'],'employee_device_id'=>$map['employee_device_id'],'employee_name'=>$members->get($map['membership_ulid'])?->user?->name??$members->get($map['membership_ulid'])?->username])->all();
         return ['ulid' => $row->ulid, 'name' => $row->name, 'model' => $row->model, 'host' => $row->host, 'port' => (int) $row->port, 'protocol' => $row->protocol,
+            'connection_type' => $row->connection_type ?? 'local', 'credentials_configured' => !empty($row->device_credentials['username']) && !empty($row->device_credentials['password']), 'local_sync_available' => app(\App\Attendance\LocalAttendanceSync::class)->available(request()),
             'cloud_available' => config('attendance.cloud_push_enabled'), 'cloud_paired' => $row->cloud_token_hash !== null, 'cloud_serial' => $row->cloud_serial, 'cloud_last_seen_at' => $row->cloud_last_seen_at?->toIso8601String(), 'cloud_last_result' => $row->cloud_last_result,
             'enabled' => $row->enabled, 'paired' => $row->gateway_token_hash !== null,
             'connection_ok' => $row->connection_ok, 'last_seen_at' => $row->last_seen_at?->toIso8601String(),
             'last_connected_at' => $row->last_connected_at?->toIso8601String(), 'last_event_at' => $row->last_event_at?->toIso8601String(),
-            'reported_model' => $row->reported_model, 'reported_serial' => $row->reported_serial, 'mappings' => $row->employee_mappings ?? []];
+            'reported_model' => $row->reported_model, 'reported_serial' => $row->reported_serial, 'mappings' => $publicMappings];
     }
 
     private function log(string $event, AttendanceDevice $row): void
