@@ -19,6 +19,7 @@ type Activity = {
   purchase_cost: string | null; purchase_return_cost: string | null
   sale_cost: string | null; sale_return_cost: string | null; closing_cost: string | null
   sale_value?: string | null; sale_return_value?: string | null; net_sale_value?: string | null
+  purchase_value?: string | null; purchase_return_value?: string | null; net_purchase_value?: string | null
 }
 type DocumentRow = {
   movement_ulid: string
@@ -31,6 +32,7 @@ type DocumentRow = {
   quantity: string
   movement_cost: string | null
   net_sales_impact?: string | null
+  net_purchase_impact?: string | null
 }
 type DocumentReport = {
   data: DocumentRow[]
@@ -58,12 +60,13 @@ type Report = {
   }
 }
 const documentColumns = ['Date','Reference Type','Document ULID','Movement Type',
-  'Product','Signed Qty','Movement Cost','Net Sales Impact']
+  'Product','Signed Qty','Movement Cost','Net Purchase Line Impact','Net Sales Impact']
 const documentCells = (row: DocumentRow) => [
   row.occurred_at.slice(0, 10),
   row.reference_type, row.reference_ulid, row.movement_type,
   (row.product.sku ?? row.product.product_number) + ' · ' + row.product.name,
   row.quantity, row.movement_cost ?? 'Restricted / Unavailable',
+  row.movement_type.startsWith('purchase') ? row.net_purchase_impact ?? 'Restricted / Unavailable' : '—',
   row.movement_type.startsWith('sale') ? row.net_sales_impact ?? 'Restricted / Unavailable' : '—',
 ]
 const dateLocal = () => {
@@ -75,7 +78,7 @@ const titlesByMode: Record<Mode, string[]> = {
   quantity: ['Product','Category','Opening','Purchases','P. Returns','Sales','S. Returns','Other','Closing'],
   document_cost: ['Product','Category','PSJ Qty','PSJ Stock Cost','PRJ Qty','PRJ Stock Cost',
     'SLJ Qty','SLJ Stock Cost','SRJ Qty','SRJ Stock Cost','Closing Qty','Closing Stock Cost'],
-  sales_stock: ['Product','Category','Opening Qty','Purchases Qty','P. Return Qty',
+  sales_stock: ['Product','Category','Opening Qty','Purchases Qty','Purchase Line Value','P. Return Qty','Purchase Return Value','Net Purchase Line Value',
     'Sales Qty','Sales Value','S. Return Qty','Return Value','Net Sales Value','Other Qty','Closing Qty','Closing Stock Cost'],
 }
 const cells = (row: Activity, mode: Mode) => {
@@ -88,12 +91,12 @@ const cells = (row: Activity, mode: Mode) => {
     row.sale_returns, row.sale_return_cost ?? 'Unavailable',
     row.closing, row.closing_cost ?? 'Unavailable']
   if (mode === 'sales_stock') return [...base,
-    row.opening,row.purchases,row.purchase_returns,row.sales,row.sale_value ?? 'Unavailable',
+    row.opening,row.purchases,row.purchase_value ?? 'Unavailable',row.purchase_returns,row.purchase_return_value ?? 'Unavailable',row.net_purchase_value ?? 'Unavailable',row.sales,row.sale_value ?? 'Unavailable',
     row.sale_returns,row.sale_return_value ?? 'Unavailable',row.net_sale_value ?? 'Unavailable',row.other_movements,row.closing,row.closing_cost ?? 'Unavailable']
   return [...base,...fields.map(field=>row[field])]
 }
 const salesStockTotalCells = (totals: Omit<Activity,'product'>): string[] => [
-  'GRAND TOTAL (ALL MATCHING PRODUCTS)', '', totals.opening, totals.purchases, totals.purchase_returns,
+  'GRAND TOTAL (ALL MATCHING PRODUCTS)', '', totals.opening, totals.purchases, totals.purchase_value ?? 'Unavailable', totals.purchase_returns, totals.purchase_return_value ?? 'Unavailable', totals.net_purchase_value ?? 'Unavailable',
   totals.sales, totals.sale_value ?? 'Unavailable', totals.sale_returns, totals.sale_return_value ?? 'Unavailable',
   totals.net_sale_value ?? 'Unavailable', totals.other_movements, totals.closing, totals.closing_cost ?? 'Unavailable',
 ]
@@ -145,7 +148,7 @@ export function StockActivityBetweenDatesPage() {
       <label>Report Format
         <UiSelect searchable={false} value={mode} onChange={value=>setMode(value as Mode)}
           options={[{value:'quantity',label:'Stock Quantity Between Dates'},
-            {value:'document_cost',label:'Document Wise Stock (Cost & Sales Value)'},
+            {value:'document_cost',label:'Document Wise Stock (Cost & Document Value)'},
             {value:'sales_stock',label:'Sales & Stock Statement'}]}/>
       </label>
       <label>Search Product / SKU <input value={search} maxLength={180} onChange={e=>setSearch(e.target.value)}/></label>
@@ -179,7 +182,7 @@ export function StockActivityBetweenDatesPage() {
     {query.isLoading&&<UiSkeleton label="Loading stock activity…"/>}
     {query.isError&&<p role="alert">Stock activity could not be generated.</p>}
     {report&&<article className="dba-paper daily-report-sheet" ref={paper} style={{zoom:zoom+'%'}}>
-      <header><h1>{mode === 'document_cost' ? 'DOCUMENT WISE STOCK (COST & SALES VALUE)' : mode === 'sales_stock'
+      <header><h1>{mode === 'document_cost' ? 'DOCUMENT WISE STOCK (COST & DOCUMENT VALUE)' : mode === 'sales_stock'
         ? 'SALES AND STOCK STATEMENT' : 'STOCK ACTIVITY BETWEEN DATES'}</h1>
         <p>{report.meta.warehouse.name} · {report.meta.from_date} to {report.meta.to_date}</p>
         <p>{report.meta.total} {mode === 'document_cost' ? 'movement rows' : 'products'} · Page {report.meta.current_page} of {report.meta.last_page}</p>

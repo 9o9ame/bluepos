@@ -1,3 +1,11 @@
+## 2026-12-30 — RR-4 purchase and purchase-return product values reconciled
+
+- Extended `feature/reports` statement with tax-exclusive purchase line value, return value and net purchase line value, including verified free units, signed purchase revision deltas, zero-quantity cost corrections, and discount-only revisions. Entire invoice header totals are reconciled, but freight/loading/charges, invoice-level other discounts/trade offers, taxes and round-off are deliberately not allocated to products (no invented distributed costs).
+- Document Wise Stock shows signed purchase and sales line-amount impacts next to independent historical movement costs. The same authorization, source identity, signed stock quantity, and unavailable-on-mismatch rules remain; original reference types `purchase_invoice` / `purchase_invoice_amendment` verified against actual posting code.
+- Verified on isolated PostgreSQL 17 `bluepos_test`: **42 tests / 707 assertions PASS**, including actual sale/purchase and both return amendments, discounts, free units, amount-only movement deltas, existing report and authorization suites. UI check, TypeScript and Vite build PASS. No schema, postings, main or production changes. Final browser/print reference verification pending. Draft PR #8 stays unmerged.
+
+---
+
 ## 2026-12-30 — RR-4 posted sale and return revenue reconciled
 
 - Branch audit: `feature/reports` matched `main` at `60b0911`; the other five web feature branches were ancestors (zero unique commits). No redundant merge or main change.

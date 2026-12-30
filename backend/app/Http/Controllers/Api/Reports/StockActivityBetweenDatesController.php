@@ -151,7 +151,7 @@ final class StockActivityBetweenDatesController extends Controller
                     : null;
             }
             if ($salesStock) {
-                foreach (['sale_value','sale_return_value','net_sale_value'] as $field) {
+                foreach (['sale_value','sale_return_value','net_sale_value','purchase_value','purchase_return_value','net_purchase_value'] as $field) {
                     $row[$field] = $canViewRevenue ? (isset($trade[$product->id]) ? $trade[$product->id][$field] : '0.0000') : null;
                 }
             }
@@ -170,7 +170,7 @@ final class StockActivityBetweenDatesController extends Controller
         }
 
         if ($salesStock) {
-            foreach (['sale_value','sale_return_value','net_sale_value'] as $field) {
+            foreach (['sale_value','sale_return_value','net_sale_value','purchase_value','purchase_return_value','net_purchase_value'] as $field) {
                 $grand[$field] = $canViewRevenue ? '0.0000' : null;
                 if (! $canViewRevenue) continue;
                 foreach ($trade as $values) {
@@ -187,7 +187,7 @@ final class StockActivityBetweenDatesController extends Controller
             'category_totals' => $categoryTotals,
             'definition' => 'Signed posted quantities: closing = opening + purchases - purchase returns - sales + sale returns + other movements.',
             ...($salesStock ? ['sales_value_basis' => $canViewRevenue
-                ? 'Sales and returns exclude tax and include allocated invoice discounts. Original document-date postings plus signed amendment deltas on the revision date; unavailable where the posted source and movement cannot be reconciled.'
+                ? 'Sales and returns exclude tax and include allocated invoice discounts. Purchase line values exclude tax, invoice-level charges, further discounts and round-off. Original document-date postings plus signed amendment deltas on the revision date; unavailable where the posted source and movement cannot be reconciled.'
                 : 'Sales values are restricted without reports.accounting permission.'] : []),
             'cost_basis' => 'Cost columns are signed historical stock-movement costs, not sale revenue or invoice selling amounts; null when any movement cost is missing or the user lacks cost permission.',
         ]];
@@ -285,7 +285,8 @@ final class StockActivityBetweenDatesController extends Controller
                 'quantity' => bcadd((string) $movement->quantity, '0', 6),
                 'movement_cost' => $canViewCost && $movement->total_cost !== null
                     ? bcadd((string) $movement->total_cost, '0', 4) : null,
-                ...($includeSales ? ['net_sales_impact' => $canViewSales ? ($movementValues[$movement->movement_ulid] ?? null) : null] : []),
+                ...($includeSales ? ['net_sales_impact' => $canViewSales && str_starts_with($movement->movement_type,'sale') ? ($movementValues[$movement->movement_ulid] ?? null) : null,
+                    'net_purchase_impact' => $canViewSales && str_starts_with($movement->movement_type,'purchase') ? ($movementValues[$movement->movement_ulid] ?? null) : null] : []),
             ])->all(),
             'meta' => [
                 'view' => 'documents',
@@ -301,7 +302,7 @@ final class StockActivityBetweenDatesController extends Controller
                 'total' => $page->total(),
                 'cost_basis' => 'Signed stock movement cost, not document selling amount. Hidden without inventory.view.',
                 ...($includeSales ? ['sales_value_basis' => $canViewSales
-                    ? 'Signed tax-exclusive sale/return value, from the exact posted source. Price-only revisions without stock movement are in the Sales & Stock Statement.'
+                    ? 'Signed tax-exclusive sale/return and purchase product-line values from exact posted sources. Purchase header charges, reductions and round-off are excluded. Price-only revisions without stock movements are in the Sales & Stock Statement.'
                     : 'Sales values are restricted without reports.accounting permission.'] : []),
             ],
         ];

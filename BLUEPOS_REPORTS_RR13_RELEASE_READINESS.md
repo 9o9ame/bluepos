@@ -19,7 +19,7 @@ These checks are necessary but do not independently prove all report PDF output 
 
 | Area | Blocker | Required resolution |
 | --- | --- | --- |
-| RR-4 Sales & Stock | Sale/return posted values and period revision deltas now implemented and regression verified on PostgreSQL test DB; reference layout and purchase invoice-value parity pending | Browser/PDF acceptance; verify source-linked purchase document values separately, preserving cost vs revenue distinction |
+| RR-4 Sales & Stock | Sale/purchase and both return source-linked line values and period revision deltas implemented and regression verified (42 tests / 707 assertions); header-only purchase charges intentionally unallocated | Browser/PDF/print reference acceptance; preserve line value vs whole invoice and stock cost distinctions |
 | RR-6 Outstanding Balances | Invoice-level allocations and reliable due-date aging/current vs future due are missing | Implement verified settlement allocations and test posted/reversed receipts without fabricating due amounts |
 | RR-9 Salesman Commissions | Commission rates/basis and payout rules are not configured or verified | Define authoritative commission policy, posted adjustments/returns and posting/approval semantics before computing payable commission |
 | RR-11 Expiry Stock | No lot-level remaining quantity or allocations from sales, returns, adjustments and transfers | Implement coordinated append-only lot inventory with warehouse/tenant locking, posting, returns, FEFO and reconciliation before releasing available-expiry-stock report |

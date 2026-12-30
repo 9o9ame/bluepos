@@ -6,6 +6,9 @@ use App\Enums\StockMovementType;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\StockBalance;
+use App\Models\Account;
+use App\Models\AccountType;
+use App\Models\BusinessSetting;
 use App\Models\Warehouse;
 use App\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -260,6 +263,61 @@ final class StockActivityBetweenDatesReportTest extends TestCase
             ->assertOk()->assertJsonPath('data.0.sales', '2.000000')
             ->assertJsonPath('data.0.sale_cost', '-2.0000')->assertJsonPath('data.0.sale_value', null)
             ->assertJsonPath('data.0.net_sale_value', null)->assertJsonPath('meta.totals.sale_value', null);
+    }
+
+    public function test_purchase_line_values_reconcile_free_units_discounts_cost_edits_and_returns(): void
+    {
+        $owner = $this->signInOwner('stock-activity-purchase-values')->assertOk();
+        $context = app(TenantContext::class);
+        $asset = AccountType::query()->forTenant($context->tenantId())->where('code','0060')->firstOrFail();
+        $clearing = Account::query()->create(['tenant_id'=>$context->tenantId(),'code'=>'RR4-CLEAR','name'=>'RR4 Purchase Clearing',
+            'account_type_id'=>$asset->id,'is_active'=>true,'created_by'=>$context->userId()]);
+        BusinessSetting::query()->forTenant($context->tenantId())->update(['purchase_clearing_account_id'=>$clearing->id]);
+        $supplier = $this->postJson('/api/suppliers',['code'=>'RR4-SUP','name'=>'RR4 Supplier'])->assertCreated()->json('ulid');
+        $product = $this->product('Purchase Value Alpha');
+        $unit = $this->unitUlid('PCS');
+        $today = now()->toDateString();
+        $yesterday = now()->subDay()->toDateString();
+        $purchase = $this->postJson('/api/purchases', ['supplier_ulid'=>$supplier,'warehouse_ulid'=>$owner->json('warehouse.ulid'),
+            'invoice_date'=>$yesterday,'freight_amount'=>'7.0000'])->assertCreated()->json('ulid');
+        $this->postJson('/api/purchases/'.$purchase.'/lines', ['product_ulid'=>$product->ulid,'unit_ulid'=>$unit,
+            'quantity'=>'10','unit_cost'=>'10.0000','free_pcs'=>'2','discount_amount'=>'5.0000'])->assertCreated();
+        $this->postJson('/api/purchases/'.$purchase.'/post')->assertOk()->assertJsonPath('grand_total','102.0000');
+        $base='/api/reports/products/stock-activity?view=sales_stock&q=Purchase%20Value%20Alpha';
+        $old=$base.'&from_date='.$yesterday.'&to_date='.$yesterday;
+        $now=$base.'&from_date='.$today.'&to_date='.$today;
+        $this->getJson($old)->assertOk()->assertJsonPath('data.0.purchases','12.000000')
+            ->assertJsonPath('data.0.purchase_value','95.0000')->assertJsonPath('data.0.net_purchase_value','95.0000');
+        $this->getJson('/api/reports/products/stock-activity?view=documents&include_sales_values=1&q=Purchase%20Value%20Alpha&from_date='.$yesterday.'&to_date='.$yesterday)
+            ->assertOk()->assertJsonPath('data.0.net_purchase_impact','95.0000');
+
+        $line=['product_ulid'=>$product->ulid,'unit_ulid'=>$unit,'quantity'=>'10','unit_cost'=>'12.0000','free_pcs'=>'2','discount_amount'=>'5.0000'];
+        $this->patchJson('/api/purchases/'.$purchase.'/amend', ['lines'=>[$line],'revision_reason'=>'Correct supplier cost'],
+            ['Idempotency-Key'=>'rr4-purchase-cost'])->assertOk();
+        $this->getJson($now)->assertOk()->assertJsonPath('data.0.purchases','0.000000')
+            ->assertJsonPath('data.0.purchase_value','20.0000')
+            ->assertJsonPath('data.0.purchase_cost','20.0000');
+        $line['discount_amount']='10.0000';
+        $this->patchJson('/api/purchases/'.$purchase.'/amend', ['lines'=>[$line],'revision_reason'=>'Correct supplier discount'],
+            ['Idempotency-Key'=>'rr4-purchase-discount'])->assertOk();
+        $this->getJson($now)->assertOk()->assertJsonPath('data.0.purchase_value','15.0000')
+            ->assertJsonPath('data.0.purchase_cost','20.0000');
+        $this->getJson($old)->assertOk()->assertJsonPath('data.0.purchase_value','95.0000');
+
+        $beta = $this->product('Purchase Value Returned');
+        $purchase2 = $this->postJson('/api/purchases',['supplier_ulid'=>$supplier,'warehouse_ulid'=>$owner->json('warehouse.ulid')])->assertCreated()->json('ulid');
+        $line2=$this->postJson('/api/purchases/'.$purchase2.'/lines',['product_ulid'=>$beta->ulid,'unit_ulid'=>$unit,
+            'quantity'=>'10','unit_cost'=>'10.0000'])->assertCreated()->json('ulid');
+        $this->postJson('/api/purchases/'.$purchase2.'/post')->assertOk();
+        $returned=$this->postJson('/api/purchase-returns',['purchase_ulid'=>$purchase2,'warehouse_ulid'=>$owner->json('warehouse.ulid')])->assertCreated()->json('ulid');
+        $this->postJson('/api/purchase-returns/'.$returned.'/lines',['purchase_line_ulid'=>$line2,'quantity'=>'2'])->assertCreated();
+        $this->postJson('/api/purchase-returns/'.$returned.'/post')->assertOk();
+        $this->patchJson('/api/purchase-returns/'.$returned.'/amend',['lines'=>[['purchase_line_ulid'=>$line2,'quantity'=>'3']],
+            'revision_reason'=>'Correct returned quantity'],['Idempotency-Key'=>'rr4-purchase-return-amend'])->assertOk();
+        $report=$this->getJson('/api/reports/products/stock-activity?view=sales_stock&q=Purchase%20Value%20Returned&from_date='.$today.'&to_date='.$today)
+            ->assertOk()->assertJsonPath('data.0.purchase_value','100.0000')
+            ->assertJsonPath('data.0.purchase_return_value','30.0000')->assertJsonPath('data.0.net_purchase_value','70.0000');
+        $this->assertNoInternalIds($report->json());
     }
 
     private function pricedProduct(string $name, string $price): Product
