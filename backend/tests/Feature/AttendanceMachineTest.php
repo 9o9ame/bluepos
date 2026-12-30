@@ -144,17 +144,11 @@ final class AttendanceMachineTest extends TestCase
         $this->postJson($base.'/test-connection')->assertForbidden();
         config(['app.env'=>'local']);
         $this->putJson($base.'/mappings',['mappings'=>[['membership_ulid'=>$context->membership()->ulid,'employee_device_id'=>'001001']]])->assertOk();
-        \Illuminate\Support\Facades\Http::preventStrayRequests();
-        \Illuminate\Support\Facades\Http::fake(function(\Illuminate\Http\Client\Request $request) {
-            $this->assertSame('192.168.1.77', parse_url($request->url(),PHP_URL_HOST));
-            $path = parse_url($request->url(),PHP_URL_PATH);
-            if ($path==='/ISAPI/System/deviceInfo' && $request->method()==='GET') {
-                return \Illuminate\Support\Facades\Http::response(['DeviceInfo'=>['model'=>'Fixture','serialNumber'=>'UI-SERIAL']]);
-            }
-            $this->assertSame('/ISAPI/AccessControl/AcsEvent',$path);
-            $this->assertSame('POST',$request->method());
-            return \Illuminate\Support\Facades\Http::response(['AcsEvent'=>['responseStatusStrg'=>'OK','totalMatches'=>1,'InfoList'=>[['major'=>5,'minor'=>75,'serialNo'=>12,'employeeNoString'=>'001001','time'=>now()->subMinute()->toIso8601String(),'attendanceStatus'=>'checkIn']]]]);
-        });
+        // Exercise the HTTP entry point, real connection/sync orchestration and writer.
+        // The actual machine transport is deliberately mocked; no private LAN call in CI.
+        $transport=$this->mock(\App\Attendance\LocalHikvisionClient::class);
+        $transport->shouldReceive('read')->times(3)->with('http://192.168.1.77:80',['username'=>'fixture-admin','password'=>'fixture-private-machine-password'],'/ISAPI/System/deviceInfo')->andReturn(['raw'=>'','json'=>['DeviceInfo'=>['model'=>'Fixture','serialNumber'=>'UI-SERIAL']]]);
+        $transport->shouldReceive('read')->twice()->withArgs(fn($endpoint,$credentials,$path,$payload)=>$endpoint==='http://192.168.1.77:80' && $credentials['username']==='fixture-admin' && $path==='/ISAPI/AccessControl/AcsEvent?format=json' && $payload['AcsEventCond']['major']===5)->andReturn(['raw'=>'','json'=>['AcsEvent'=>['responseStatusStrg'=>'OK','totalMatches'=>1,'InfoList'=>[['major'=>5,'minor'=>75,'serialNo'=>12,'employeeNoString'=>'001001','time'=>now()->subMinute()->toIso8601String(),'attendanceStatus'=>'checkIn']]]]]);
         $this->postJson($base.'/test-connection')->assertOk()->assertJsonPath('serial','UI-SERIAL');
         $sync=$this->postJson($base.'/sync-local');
         $this->assertSame(200,$sync->status(),json_encode($sync->json('error')));

@@ -39,6 +39,10 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         return False
 
     def do_GET(self):
+        if self.path.endswith("/configuration"):
+            assert self.headers.get("Authorization")==f"Bearer {TOKEN}"
+            self.response(200,{"host":"127.0.0.1","port":self.server.server_port,"protocol":"http","username":"fixture","password":"fixture-password"})
+            return
         if self.path=="/ISAPI/System/deviceInfo" and self.digest():
             self.response(200,"<DeviceInfo><model>Fixture ISAPI</model><serialNumber>FIXTURE-001</serialNumber></DeviceInfo>","application/xml")
 
@@ -91,5 +95,16 @@ try:
         assert third.returncode==0 and "duplicate: 1" in third.stdout, third.stdout+third.stderr
         assert all(TOKEN not in x.stdout+x.stderr and "fixture-password" not in x.stdout+x.stderr for x in [first,second,third])
         print("Gateway loopback PASS: Digest, HTTP rejection/retry, cursor, deduplication and secret-safe output.")
+        managed=pathlib.Path(folder)/"managed.json"
+        managed.write_text(json.dumps({"server_url":f"http://127.0.0.1:{server.server_port}","device_ulid":DEVICE,"gateway_token":TOKEN,"managed_configuration":True,"start_at":start}))
+        result=subprocess.run(["php",str(pathlib.Path(__file__).with_name("sync.php")),str(managed),"--once"],capture_output=True,text=True,timeout=30)
+        assert result.returncode==0 and "duplicate: 1" in result.stdout,result.stdout+result.stderr
+        assert "fixture-password" not in managed.read_text() and "fixture-password" not in result.stdout+result.stderr
+        client=pathlib.Path(__file__).resolve().parents[2]/"backend/app/Attendance/LocalHikvisionClient.php"
+        # Verify the production cURL client's actual Digest exchange, fixed read paths and JSON body.
+        inline = r' require $argv[1]; $c=new App\Attendance\LocalHikvisionClient(); $cred=["username"=>"fixture","password"=>"fixture-password"]; $info=$c->read($argv[2],$cred,"/ISAPI/System/deviceInfo"); $events=$c->read($argv[2],$cred,"/ISAPI/AccessControl/AcsEvent?format=json",["AcsEventCond"=>["major"=>5]]); if(!str_contains($info["raw"],"FIXTURE-001")||$events["json"]["AcsEvent"]["totalMatches"]!==2)exit(1); echo "Local UI cURL Digest transport PASS"; '
+        direct=subprocess.run(["php","-r",inline,str(client),f"http://127.0.0.1:{server.server_port}"],capture_output=True,text=True,timeout=30)
+        assert direct.returncode==0 and "PASS" in direct.stdout,direct.stdout+direct.stderr
+        print("Managed gateway and local UI Digest transport PASS.")
 finally:
     server.shutdown()

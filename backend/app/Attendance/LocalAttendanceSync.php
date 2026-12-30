@@ -6,14 +6,13 @@ use App\Exceptions\ApiException;
 use App\Models\AttendanceDevice;
 use App\Security\TenantEntitlementService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\DB;
 use Carbon\CarbonImmutable;
 
 /** A Laragon/local-only operation. A hosted server must never probe a tenant's LAN. */
 final class LocalAttendanceSync
 {
-    public function __construct(private readonly AttendanceEventWriter $writer) {}
+    public function __construct(private readonly AttendanceEventWriter $writer, private readonly LocalHikvisionClient $client) {}
 
     public function available(Request $request): bool
     {
@@ -32,16 +31,12 @@ final class LocalAttendanceSync
         if (!$device->enabled || !$device->device_credentials) throw new ApiException('ATTENDANCE_CREDENTIALS_REQUIRED','Enable the device and save its machine username and password first.',422);
         $snapshot = [$device->host,(int)$device->port,$device->protocol,$device->device_credentials];
         $endpoint = $device->protocol.'://'.$host.':'.$device->port;
-        $makeHttp = fn()=>Http::withDigestAuth($device->device_credentials['username'],$device->device_credentials['password'])
-            ->connectTimeout(3)->timeout(5)->withoutRedirecting()->withOptions(['progress'=>static function ($total,$downloaded) {
-                if ($total > 2097152 || $downloaded > 2097152) throw new \RuntimeException('Attendance response size exceeded.');
-            }]);
         $stage = 'device connection';
         try {
-            $response = $makeHttp()->get($endpoint.'/ISAPI/System/deviceInfo')->throw();
-            $node = $response->json(); $node = $node['DeviceInfo'] ?? $node;
+            $response = $this->client->read($endpoint,$device->device_credentials,'/ISAPI/System/deviceInfo');
+            $node = $response['json']; $node = $node['DeviceInfo'] ?? $node;
             if (!is_array($node)) {
-                $raw = $response->body();
+                $raw = $response['raw'];
                 $xml = stripos($raw,'<!DOCTYPE')===false ? @simplexml_load_string($raw,\SimpleXMLElement::class,LIBXML_NONET) : false;
                 $node = $xml ? ['model'=>(string)$xml->model,'serialNumber'=>(string)$xml->serialNumber] : [];
             }
@@ -56,7 +51,7 @@ final class LocalAttendanceSync
                 require_once dirname(base_path()).'/tools/attendance-gateway/HikvisionEvent.php';
                 for($i=0;$i<10;$i++){
                     $stage = 'event request';
-                    $json=$makeHttp()->asJson()->post($endpoint.'/ISAPI/AccessControl/AcsEvent?format=json',['AcsEventCond'=>['searchID'=>$search,'searchResultPosition'=>$offset,'maxResults'=>30,'major'=>5,'minor'=>0,'startTime'=>gmdate('Y-m-d\\TH:i:s+00:00',$start),'endTime'=>gmdate('Y-m-d\\TH:i:s+00:00',$end)]])->throw()->json();
+                    $json=$this->client->read($endpoint,$device->device_credentials,'/ISAPI/AccessControl/AcsEvent?format=json',['AcsEventCond'=>['searchID'=>$search,'searchResultPosition'=>$offset,'maxResults'=>30,'major'=>5,'minor'=>0,'startTime'=>gmdate('Y-m-d\\TH:i:s+00:00',$start),'endTime'=>gmdate('Y-m-d\\TH:i:s+00:00',$end)]])['json'];
                     $stage = 'event response';
                     $data=$json['AcsEvent']??null; $state=$data['responseStatusStrg']??null; $records=$data['InfoList']??[];
                     if(!is_array($data)||!in_array($state,['OK','MORE','NO MATCH'],true)||!is_array($records)||!array_is_list($records)||($state==='NO MATCH'&&count($records)))throw new \RuntimeException('Invalid event page.');
