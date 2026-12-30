@@ -6,6 +6,7 @@ use App\Support\HasPublicUlid;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'tenant_id',
@@ -50,6 +51,8 @@ class JournalLine extends Model
     /**
      * @return BelongsTo<Account, $this>
      */
+    public function invoiceAllocations(): HasMany { return $this->hasMany(InvoiceVoucherAllocation::class); }
+
     public function account(): BelongsTo
     {
         return $this->belongsTo(Account::class);

@@ -19,7 +19,7 @@ These checks are necessary but do not independently prove all report PDF output 
 
 | Area | Blocker | Required resolution |
 | --- | --- | --- |
-| RR-4 Sales & Stock | Exact sale-value reference parity is incomplete; movement cost is **not** sale revenue | Link and reconcile effective posted sale/return amounts with inventory movements, including discounts and amendments |
+| RR-4 Sales & Stock | Sale/purchase and both return source-linked line values and period revision deltas implemented and regression verified (42 tests / 707 assertions); header-only purchase charges intentionally unallocated | Browser/PDF/print reference acceptance; preserve line value vs whole invoice and stock cost distinctions |
 | RR-6 Outstanding Balances | Invoice-level allocations and reliable due-date aging/current vs future due are missing | Implement verified settlement allocations and test posted/reversed receipts without fabricating due amounts |
 | RR-9 Salesman Commissions | Commission rates/basis and payout rules are not configured or verified | Define authoritative commission policy, posted adjustments/returns and posting/approval semantics before computing payable commission |
 | RR-11 Expiry Stock | No lot-level remaining quantity or allocations from sales, returns, adjustments and transfers | Implement coordinated append-only lot inventory with warehouse/tenant locking, posting, returns, FEFO and reconciliation before releasing available-expiry-stock report |

@@ -4,6 +4,7 @@ namespace App\Actions\Accounting;
 
 use App\Accounting\CashierTransactionLock;
 use App\Accounting\OpeningBalancePoster;
+use App\Accounting\VoucherInvoiceAllocator;
 use App\Enums\JournalStatus;
 use App\Exceptions\ApiException;
 use App\Models\Account;
@@ -22,6 +23,7 @@ class ManageVoucherAction
         private readonly OpeningBalancePoster $poster,
         private readonly CashierTransactionLock $cashierLock,
         private readonly AuditLogger $audit,
+        private readonly VoucherInvoiceAllocator $allocator,
     ) {}
 
     /**
@@ -162,6 +164,7 @@ class ManageVoucherAction
             }
 
             $this->poster->assertBalanced($entry);
+            $this->allocator->validateForPost($entry);
 
             $entry->status = JournalStatus::Posted;
             $entry->posted_by = $this->tenantContext->userId();
@@ -208,6 +211,11 @@ class ManageVoucherAction
     {
         $entry->lines()->delete();
 
+        if (in_array($entry->document_type,[JournalEntry::DOCUMENT_JOURNAL_VOUCHER,JournalEntry::DOCUMENT_OPENING_BALANCE],true)) {
+            foreach($data['lines']??[] as $row) {
+                if(!empty($row['allocations'])) throw ValidationException::withMessages(['allocations'=>'Invoice allocations are only supported on payment and receiving vouchers.']);
+            }
+        }
         if ($entry->document_type === JournalEntry::DOCUMENT_JOURNAL_VOUCHER) {
             $this->writeJournalLines($entry, $data['lines'] ?? []);
 
@@ -273,6 +281,7 @@ class ManageVoucherAction
                 'account' => $account,
                 'amount' => $amount,
                 'description' => $this->nullableText($row['narration'] ?? null),
+                'allocations' => $row['allocations'] ?? [],
             ];
         }
 
@@ -288,7 +297,7 @@ class ManageVoucherAction
         );
 
         foreach ($resolved as $offset => $row) {
-            $this->createLine(
+            $line=$this->createLine(
                 $entry,
                 $row['account'],
                 $payment ? $row['amount'] : '0.0000',
@@ -296,6 +305,7 @@ class ManageVoucherAction
                 $row['description'],
                 $offset + 1,
             );
+            $this->allocator->saveDraftLine($entry,$line,$row['account'],$row['allocations']);
         }
     }
 
@@ -472,7 +482,7 @@ class ManageVoucherAction
             }
 
             foreach ($rows as $index => $row) {
-                if (! is_array($row)) {
+                if (! is_array($row) || !empty($row['allocations'])) {
                     return false;
                 }
 
@@ -513,12 +523,29 @@ class ManageVoucherAction
                 || $line->account?->ulid !== (string) ($row['account_ulid'] ?? '')
                 || bccomp((string) ($payment ? $line->debit : $line->credit), $amount, 4) !== 0
                 || $line->description !== $this->nullableText($row['narration'] ?? null)
+                || !$this->allocationsMatch($line,$row['allocations']??[])
             ) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    private function allocationsMatch(JournalLine $line,array $submitted):bool
+    {
+        $actual=[];
+        foreach($line->invoiceAllocations()->with(['sale','purchaseInvoice'])->get() as $allocation) {
+            $actual[$allocation->sale?->ulid??$allocation->purchaseInvoice?->ulid??'']= (string)$allocation->amount;
+        }
+        $expected=[];
+        foreach($submitted as $row) {
+            $ulid=(string)($row['invoice_ulid']??'');
+            if(isset($expected[$ulid]))return false;
+            $expected[$ulid]=bcadd((string)($row['amount']??'0'),'0',4);
+        }
+        ksort($actual);ksort($expected);
+        return $actual===$expected;
     }
 
     private function documentType(string $type): string

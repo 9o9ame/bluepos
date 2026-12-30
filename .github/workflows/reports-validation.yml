@@ -18,6 +18,7 @@ on:
       - 'backend/tests/Feature/PartyLedgerTest.php'
       - 'backend/tests/Feature/RemainingReportsAuthorizationTest.php'
       - 'backend/tests/Feature/NextReportsTest.php'
+      - 'backend/tests/Feature/InvoiceVoucherAllocationTest.php'
       - 'backend/tests/Feature/ReportHeadingTest.php'
       - 'backend/routes/api.php'
       - 'frontend/src/**'
@@ -88,6 +89,11 @@ jobs:
             tests/Feature/StockActivityBetweenDatesReportTest.php \
             tests/Feature/ProductDailyReportsTest.php \
             tests/Feature/OutstandingBalancesReportTest.php \
+            tests/Feature/InvoiceVoucherAllocationTest.php \
+            tests/Feature/VoucherTest.php \
+            tests/Feature/CustomerReceivableSettlementTest.php \
+            tests/Feature/CollectSalePaymentTest.php \
+            tests/Feature/PurchasePaymentTest.php \
             tests/Feature/InactiveCustomersReportTest.php \
             tests/Feature/SalesmanCommissionReportTest.php \
             tests/Feature/ProductLedgerReportTest.php \

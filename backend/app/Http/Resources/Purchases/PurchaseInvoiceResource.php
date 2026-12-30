@@ -4,6 +4,7 @@ namespace App\Http\Resources\Purchases;
 
 use App\Enums\PurchaseReturnStatus;
 use App\Models\PurchaseInvoice;
+use App\Models\InvoiceVoucherAllocation;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -33,6 +34,8 @@ class PurchaseInvoiceResource extends JsonResource
             );
         }
 
+        $allocated=(string)($this->getAttribute('voucher_allocated_amount')??InvoiceVoucherAllocation::totalFor($this->resource));
+        $paidAmount=bcadd($paidAmount,$allocated,4);
         $returnedAmount = '0.0000';
 
         if ($this->relationLoaded('purchaseReturns')) {
@@ -113,6 +116,7 @@ class PurchaseInvoiceResource extends JsonResource
             'round_off' => $revisionSnapshot['round_off'] ?? $this->round_off,
             'grand_total' => $effectiveGrandTotal,
             'paid_amount' => $paidAmount,
+            'voucher_allocated_amount'=>bcadd($allocated,'0',4),
             'returned_amount' => $returnedAmount,
             'balance_payable' => $balancePayable,
             'notes' => $revisionSnapshot['notes'] ?? $this->notes,
