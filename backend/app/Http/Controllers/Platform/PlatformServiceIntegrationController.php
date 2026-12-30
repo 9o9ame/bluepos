@@ -48,6 +48,9 @@ final class PlatformServiceIntegrationController extends Controller
             foreach ($fields as $field) {
                 $value = $incoming[$field] ?? null;
                 $value = is_string($value) && trim($value) !== '' ? trim($value) : ($old[$field] ?? null);
+                if (($value === null || $value === '') && in_array($field, $definition['providers'][$provider]['optional_fields'] ?? [], true)) {
+                    continue;
+                }
                 if ($value === null || $value === '') {
                     throw ValidationException::withMessages(['credentials.'.$field => 'This field is required.']);
                 }
@@ -57,11 +60,19 @@ final class PlatformServiceIntegrationController extends Controller
                 $credentials[$field] = $value;
             }
             if ($provider === 'smtp') {
-                if (! filter_var($credentials['from_address'], FILTER_VALIDATE_EMAIL) || ! in_array($credentials['port'], ['465', '587'], true)
-                    || ! in_array($credentials['encryption'], ['tls', 'ssl'], true)
+                if (! filter_var($credentials['from_address'], FILTER_VALIDATE_EMAIL) || ! (($credentials['port'] === '465' && $credentials['encryption'] === 'ssl') || ($credentials['port'] === '587' && $credentials['encryption'] === 'tls'))
                     || ! preg_match('/^[a-zA-Z0-9.-]+$/D', $credentials['host'])) {
                     throw ValidationException::withMessages(['credentials' => 'SMTP requires a hostname, port 465/587, TLS/SSL and valid sender address.']);
                 }
+            }
+            if ($provider === 'twilio' && (! preg_match('/^AC[a-f0-9]{32}$/iD', $credentials['account_sid']) || ! preg_match('/^\+[1-9][0-9]{7,14}$/D', $credentials['from_number']))) {
+                throw ValidationException::withMessages(['credentials' => 'A Twilio account SID and E.164 sender number are required.']);
+            }
+            if ($provider === 'pusher' && (! preg_match('/^[0-9]{1,20}$/D', $credentials['app_id']) || ! preg_match('/^[a-z0-9]{2,12}$/D', $credentials['cluster']))) {
+                throw ValidationException::withMessages(['credentials' => 'A numeric Pusher app ID and valid cluster are required.']);
+            }
+            if ($provider === 'meta_cloud' && (! preg_match('/^v[1-9][0-9]?\.[0-9]$/D', $credentials['api_version']) || ! preg_match('/^[0-9]{1,30}$/D', $credentials['phone_number_id']) || ! preg_match('/^[0-9]{1,30}$/D', $credentials['business_account_id']))) {
+                throw ValidationException::withMessages(['credentials' => 'Use an active Graph API version and numeric WhatsApp business and phone IDs.']);
             }
             $changed = ! $row || $row->provider !== $provider || $old !== $credentials;
             $verified = $changed ? null : $row?->verified_at;
@@ -108,6 +119,13 @@ final class PlatformServiceIntegrationController extends Controller
         });
     }
 
+    public function captchaChallenge(): array
+    {
+        $row = PlatformServiceIntegration::query()->where('service', 'captcha')->where('provider', 'recaptcha')->firstOrFail();
+
+        return ['site_key' => $row->credentials['site_key']];
+    }
+
     public function verify(Request $request, string $service, ServiceIntegrationVerifier $verifier, PlatformAuditLogger $audit): array
     {
         $definition = ServiceIntegrationCatalogue::definitions()[$service] ?? null;
@@ -118,15 +136,24 @@ final class PlatformServiceIntegrationController extends Controller
         }
         $ciphertext = $row->getRawOriginal('credentials');
         $provider = $row->provider;
-        $ok = $verifier->verify($row);
+        $captchaResponse = null;
+        if ($service === 'captcha') {
+            $data = $request->validate(['captcha_response' => ['required', 'string', 'max:5000']]);
+            $captchaResponse = $data['captcha_response'];
+        }
+        $origin = $request->headers->get('Origin');
+        $host = $origin ? parse_url($origin, PHP_URL_HOST) : $request->getHost();
+        $ok = $verifier->verify($row, $captchaResponse, is_string($host) ? $host : null);
 
         return DB::transaction(function () use ($service, $definition, $ciphertext, $provider, $ok, $audit, $request): array {
             $fresh = PlatformServiceIntegration::query()->where('service', $service)->lockForUpdate()->firstOrFail();
             if ($fresh->provider !== $provider || $fresh->getRawOriginal('credentials') !== $ciphertext) {
                 throw new ApiException('SERVICE_CONFIGURATION_CHANGED', 'Credentials changed. Test the current configuration again.', 409);
             }
-            $fresh->verified_at = $ok ? now() : null;
-            if (! $ok) {
+            if ($ok) {
+                $fresh->verified_at = now();
+            } elseif ($service !== 'captcha') {
+                $fresh->verified_at = null;
                 $fresh->enabled = false;
             }
             $fresh->save();
@@ -145,13 +172,25 @@ final class PlatformServiceIntegrationController extends Controller
             'service' => $service, 'name' => $definition['name'], 'feature' => $definition['feature'],
             'providers' => collect($definition['providers'])->map(fn ($p, $key) => [
                 'key' => $key, 'label' => $p['label'],
-                'fields' => array_map(fn ($field) => ['key' => $field, 'secret' => ServiceIntegrationCatalogue::secretField($field)], $p['fields']),
+                'fields' => array_map(fn ($field) => ['key' => $field, 'secret' => ServiceIntegrationCatalogue::secretField($field), 'optional' => in_array($field, $p['optional_fields'] ?? [], true)], $p['fields']),
                 'verification_supported' => ServiceIntegrationCatalogue::verifySupported($service, $key),
             ])->values()->all(),
             'provider' => $row?->provider, 'configured' => $row !== null, 'enabled' => $row?->enabled ?? false,
             'verified_at' => $row?->verified_at?->toIso8601String(), 'updated_at' => $row?->updated_at?->toIso8601String(),
             // All fields, including public account identifiers, are write-only here.
-            'configured_fields' => $row ? ($definition['providers'][$row->provider]['fields'] ?? []) : [],
+            'configured_fields' => $this->configuredFields($row),
         ];
+    }
+
+    private function configuredFields(?PlatformServiceIntegration $row): array
+    {
+        if (! $row) {
+            return [];
+        }
+        try {
+            return array_keys($row->credentials);
+        } catch (\Throwable) {
+            return [];
+        }
     }
 }

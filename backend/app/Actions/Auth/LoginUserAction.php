@@ -4,6 +4,7 @@ namespace App\Actions\Auth;
 
 use App\Auth\AuthenticatedSession;
 use App\Authz\MembershipAccess;
+use App\Authz\PermissionCatalogue;
 use App\Enums\DeviceStatus;
 use App\Enums\MembershipStatus;
 use App\Enums\TenantStatus;
@@ -13,6 +14,7 @@ use App\Models\Device;
 use App\Models\Membership;
 use App\Models\Tenant;
 use App\Models\Warehouse;
+use App\Platform\TenantRealtimeService;
 use App\Security\AuditLogger;
 use App\Security\DeviceCredentialService;
 use App\Security\DeviceNetworkTrust;
@@ -21,9 +23,11 @@ use App\Security\PrivilegedAccess;
 use App\Security\TenantEntitlementService;
 use App\Support\IdentityNormalizer;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cookie;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class LoginUserAction
@@ -299,14 +303,14 @@ class LoginUserAction
             if ($existing !== null) {
                 if ($existing->status !== 'rejected'
                     || $existing->reviewed_at === null
-                    || now()->lessThan(\Illuminate\Support\Carbon::parse($existing->reviewed_at)->addDay())) {
+                    || now()->lessThan(Carbon::parse($existing->reviewed_at)->addDay())) {
                     return false;
                 }
 
                 DB::table('device_access_requests')->where('id', $existing->id)->update([
                     'status' => 'pending',
                     'request_ip' => $request->ip(),
-                    'request_user_agent' => \Illuminate\Support\Str::limit((string) $request->userAgent(), 180, ''),
+                    'request_user_agent' => Str::limit((string) $request->userAgent(), 180, ''),
                     'reviewed_by' => null,
                     'reviewed_at' => null,
                     ...$this->approximateRequestLocation($request),
@@ -319,6 +323,7 @@ class LoginUserAction
                     ->value('kind') ?? 'new_network';
                 $this->recordOwnerInboxNotifications($membership, (int) $existing->id, $originalKind, true);
                 $this->recordAccessRequestAudit($request, $membership, $device);
+
                 return true;
             }
 
@@ -333,7 +338,7 @@ class LoginUserAction
                 'device_id' => $device->id,
                 'network_hash' => $network,
                 'request_ip' => $request->ip(),
-                'request_user_agent' => \Illuminate\Support\Str::limit((string) $request->userAgent(), 180, ''),
+                'request_user_agent' => Str::limit((string) $request->userAgent(), 180, ''),
                 'status' => 'pending',
                 ...$this->approximateRequestLocation($request),
                 'created_at' => now(),
@@ -348,6 +353,7 @@ class LoginUserAction
                 $this->recordOwnerInboxNotifications($membership, (int) $newRequestId, $hasDeviceHistory ? 'new_network' : 'new_device');
                 $this->recordAccessRequestAudit($request, $membership, $device);
             }
+
             return $inserted;
         });
 
@@ -370,6 +376,7 @@ class LoginUserAction
                 'request_location_expires_at' => null,
             ];
         }
+
         return [
             'request_latitude_approx' => round((float) $lat, 2),
             'request_longitude_approx' => round((float) $long, 2),
@@ -384,7 +391,7 @@ class LoginUserAction
             ->where('status', MembershipStatus::Active)
             ->whereHas('roles', fn ($query) => $query
                 ->where('roles.tenant_id', $employee->tenant_id)
-                ->where('roles.code', \App\Authz\PermissionCatalogue::OWNER)
+                ->where('roles.code', PermissionCatalogue::OWNER)
                 ->where('roles.is_active', true))->get();
 
         foreach ($owners as $owner) {
@@ -410,14 +417,11 @@ class LoginUserAction
             }
             if ($createdNotice || $reopen) {
                 // Trigger only after the request and its inbox row have committed.
-                DB::afterCommit(static function () use ($employee, $owner): void {
+                DB::afterCommit(static function () use ($owner): void {
                     try {
-                        event(new \App\Events\DeviceAccessRequested(
-                            \App\Models\Tenant::query()->whereKey($employee->tenant_id)->value('ulid'),
-                            $owner->ulid,
-                        ));
+                        app(TenantRealtimeService::class)->notifyOwner($owner);
                     } catch (\Throwable $error) {
-                        \Illuminate\Support\Facades\Log::warning('security.device_broadcast_failed', [
+                        Log::warning('security.device_broadcast_failed', [
                             'reason' => $error::class,
                         ]);
                     }

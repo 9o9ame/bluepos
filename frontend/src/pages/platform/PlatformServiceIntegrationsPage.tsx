@@ -7,12 +7,13 @@ import { PosDataGrid } from '../../components/desktop/PosDataGrid'
 import { UiButton } from '../../components/ui/UiButton'
 import { UiModal } from '../../components/ui/UiModal'
 import { UiSelect } from '../../components/ui/UiSelect'
+import { PlatformCaptchaVerification } from '../../components/platform/PlatformCaptchaVerification'
 import { UiSkeleton } from '../../components/ui/UiSkeleton'
 
 type Provider = {
   key: string
   label: string
-  fields: Array<{ key: string; secret: boolean }>
+  fields: Array<{ key: string; secret: boolean; optional?: boolean }>
   verification_supported: boolean
 }
 type Integration = {
@@ -41,6 +42,7 @@ export function PlatformServiceIntegrationsPage() {
   const { withRecentMfa } = usePlatformAuth()
   const client = useQueryClient()
   const query = useQuery({ queryKey: ['platform','service-integrations'], queryFn: load, enabled: canView })
+  const [captchaKey,setCaptchaKey]=useState<string|null>(null)
   const [editing,setEditing] = useState<Integration|null>(null)
   const [provider,setProvider] = useState('')
   const [values,setValues] = useState<Record<string,string>>({})
@@ -69,7 +71,7 @@ export function PlatformServiceIntegrationsPage() {
     if(!editing || !active)return
     const key=editing.service
     const existing=editing.provider===provider ? editing.configured_fields : []
-    if(active.fields.some(f=> !values[f.key]?.trim()&&!existing.includes(f.key))){
+    if(active.fields.some(f=> !f.optional&&!values[f.key]?.trim()&&!existing.includes(f.key))){
       setError('Enter all required configuration fields.');return
     }
     const success=await run(()=>apiFetch<Integration>(endpoint+'/'+key,{
@@ -79,9 +81,22 @@ export function PlatformServiceIntegrationsPage() {
     setValues({})
     if(success)setEditing(null)
   }
-  const verify = (row:Integration) => void run(()=>apiFetch<Integration>(endpoint+'/'+row.service+'/verify',{
-    method:'POST',
-  }),result=>result.verification_passed?'Provider connection verified. You may enable it.':'Connection failed; service disabled. Check provider credentials.')
+  const verify = async (row:Integration) => {
+    if(row.service==='captcha'){
+      setBusy(true);setError('')
+      try{const challenge=await withRecentMfa(()=>apiFetch<{site_key:string}>(endpoint+'/captcha/challenge'));setCaptchaKey(challenge.site_key)}
+      catch{setError('Could not start the reCAPTCHA connection test.')}
+      finally{setBusy(false)}
+      return
+    }
+    await run(()=>apiFetch<Integration>(endpoint+'/'+row.service+'/verify',{method:'POST'}),
+      result=>result.verification_passed?'Provider connection verified. You may enable it.':'Connection failed; check provider credentials.')
+  }
+  const verifyCaptcha=async(response:string)=>{
+    await run(()=>apiFetch<Integration>(endpoint+'/captcha/verify',{method:'POST',body:JSON.stringify({captcha_response:response})}),
+      result=>result.verification_passed?'reCAPTCHA verified. You may enable it.':'Challenge verification failed. Check the site and secret key.')
+    setCaptchaKey(null)
+  }
   const toggle=(row:Integration)=>void run(()=>apiFetch<Integration>(endpoint+'/'+row.service+'/enabled',{
     method:'PATCH',body:JSON.stringify({enabled:!row.enabled}),
   }),result=>result.enabled?'Service configuration enabled. Tenant plan and user permissions still apply.':'Service disabled globally.')
@@ -106,11 +121,12 @@ export function PlatformServiceIntegrationsPage() {
       {key:'actions',header:'Actions',render:row=>canManage?<div className="flex flex-wrap gap-1">
         <UiButton variant="info" disabled={busy} onClick={()=>configure(row)}>Configure</UiButton>
         {row.configured&&row.providers.find(p=>p.key===row.provider)?.verification_supported
-          ? <UiButton variant="info" disabled={busy} onClick={()=>verify(row)}>Test Connection</UiButton>
+          ? <UiButton variant="info" disabled={busy} onClick={()=>void verify(row)}>Test Connection</UiButton>
           : row.configured&&<span className="text-[var(--ui-text-muted)]">Adapter verification pending</span>}
         {row.configured&&<UiButton variant={row.enabled?'warning':'success'} disabled={busy||(!row.enabled&&!row.verified_at)} onClick={()=>toggle(row)}>{row.enabled?'Disable':'Enable'}</UiButton>}
       </div>:null},
     ]}/>}
+    {captchaKey&&<PlatformCaptchaVerification siteKey={captchaKey} busy={busy} onClose={()=>!busy&&setCaptchaKey(null)} onSubmit={response=>void verifyCaptcha(response)}/>}
     {editing&&active&&<UiModal title={'Configure '+editing.name} size="lg" onClose={close} closeOnEscape={!busy} footer={<>
       <UiButton disabled={busy} onClick={close}>Cancel</UiButton>
       <UiButton variant="primary" disabled={busy} onClick={()=>void save()}>Save Disabled</UiButton>
@@ -123,7 +139,7 @@ export function PlatformServiceIntegrationsPage() {
         <p>Saved values are never displayed. Leave a configured field blank to retain it. Saving changes disables the service until verified again.</p>
         {active.fields.map(field=><label className="block" key={field.key}>{fieldLabel(field.key)}
           <input className="desktop-input w-full" type={field.secret?'password':'text'} autoComplete="off" spellCheck={false}
-            placeholder={editing.provider===provider&&editing.configured_fields.includes(field.key)?'Configured (leave blank to retain)':'Required'}
+            placeholder={editing.provider===provider&&editing.configured_fields.includes(field.key)?'Configured (leave blank to retain)':field.optional?'Optional for connection test; required for AI requests':'Required'}
             value={values[field.key]??''} disabled={busy} onChange={e=>setValues(old=>({...old,[field.key]:e.target.value}))}/>
         </label>)}
         {!active.verification_supported&&<p>Credentials can be saved, but this adapter cannot be enabled until its connection validation is implemented.</p>}

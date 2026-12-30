@@ -7,6 +7,7 @@ import { AccountPage, PlanInfoPage } from '../pages/AccountAndPlanPages'
 import { BranchesPage, SecurityStatusPage, WarehousesPage } from '../pages/AdminShellPages'
 import { BrandsPage } from '../pages/BrandsPage'
 import { BarcodePrintingPage } from '../pages/BarcodePrintingPage'
+import { TenantAvailableServicesPage } from '../pages/TenantAvailableServicesPage'
 import { BusinessSettingsPage } from '../pages/BusinessSettingsPage'
 import { CategoriesPage } from '../pages/CategoriesPage'
 import { CustomQueryPage } from '../pages/CustomQueryPage'
@@ -191,6 +192,7 @@ export function AppRoutes() {
 
           <Route element={<RequirePermission permission="settings.view" />}>
             <Route path="/administration/settings" element={<BusinessSettingsPage />} />
+            <Route path="/administration/available-services" element={<TenantAvailableServicesPage />} />
             <Route path="/tools/report-headings" element={<ReportHeadingsPage />} />
           </Route>
 

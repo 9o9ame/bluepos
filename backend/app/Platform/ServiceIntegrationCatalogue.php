@@ -9,9 +9,9 @@ final class ServiceIntegrationCatalogue
     {
         return [
             'ai' => ['name' => 'AI Integration', 'feature' => 'service_ai', 'providers' => [
-                'openai' => ['label' => 'OpenAI', 'fields' => ['api_key']],
-                'groq' => ['label' => 'Groq', 'fields' => ['api_key']],
-                'gemini' => ['label' => 'Google Gemini', 'fields' => ['api_key']],
+                'openai' => ['label' => 'OpenAI', 'fields' => ['api_key', 'model'], 'optional_fields' => ['model']],
+                'groq' => ['label' => 'Groq', 'fields' => ['api_key', 'model'], 'optional_fields' => ['model']],
+                'gemini' => ['label' => 'Google Gemini', 'fields' => ['api_key', 'model'], 'optional_fields' => ['model']],
             ]],
             'email' => ['name' => 'Email / SMTP', 'feature' => 'service_email', 'providers' => [
                 'smtp' => ['label' => 'SMTP', 'fields' => ['host', 'port', 'encryption', 'username', 'password', 'from_address', 'from_name']],
@@ -23,7 +23,7 @@ final class ServiceIntegrationCatalogue
                 'pusher' => ['label' => 'Pusher', 'fields' => ['app_id', 'app_key', 'app_secret', 'cluster']],
             ]],
             'whatsapp' => ['name' => 'WhatsApp Business', 'feature' => 'service_whatsapp', 'providers' => [
-                'meta_cloud' => ['label' => 'Meta Cloud API', 'fields' => ['access_token', 'phone_number_id', 'business_account_id']],
+                'meta_cloud' => ['label' => 'Meta Cloud API', 'fields' => ['access_token', 'api_version', 'phone_number_id', 'business_account_id']],
             ]],
             'captcha' => ['name' => 'Google reCAPTCHA', 'feature' => 'service_captcha', 'providers' => [
                 'recaptcha' => ['label' => 'Google reCAPTCHA', 'fields' => ['site_key', 'secret_key']],
@@ -38,8 +38,7 @@ final class ServiceIntegrationCatalogue
 
     public static function verifySupported(string $service, string $provider): bool
     {
-        // Other adapters need their own safe provider/identity checks.
-        return $service === 'ai' && in_array($provider, ['openai', 'groq', 'gemini'], true);
+        return isset(self::definitions()[$service]['providers'][$provider]);
     }
 
     public static function secretField(string $field): bool
