@@ -145,10 +145,16 @@ final class AttendanceMachineTest extends TestCase
         config(['app.env'=>'local']);
         $this->putJson($base.'/mappings',['mappings'=>[['membership_ulid'=>$context->membership()->ulid,'employee_device_id'=>'001001']]])->assertOk();
         \Illuminate\Support\Facades\Http::preventStrayRequests();
-        \Illuminate\Support\Facades\Http::fake([
-            'http://192.168.1.77*/ISAPI/System/deviceInfo'=>\Illuminate\Support\Facades\Http::response(['DeviceInfo'=>['model'=>'Fixture','serialNumber'=>'UI-SERIAL']]),
-            'http://192.168.1.77*/ISAPI/AccessControl/AcsEvent*'=>\Illuminate\Support\Facades\Http::response(['AcsEvent'=>['responseStatusStrg'=>'OK','totalMatches'=>1,'InfoList'=>[['major'=>5,'minor'=>75,'serialNo'=>12,'employeeNoString'=>'001001','time'=>now()->subMinute()->toIso8601String(),'attendanceStatus'=>'checkIn']]]]),
-        ]);
+        \Illuminate\Support\Facades\Http::fake(function(\Illuminate\Http\Client\Request $request) {
+            $this->assertSame('192.168.1.77', parse_url($request->url(),PHP_URL_HOST));
+            $path = parse_url($request->url(),PHP_URL_PATH);
+            if ($path==='/ISAPI/System/deviceInfo' && $request->method()==='GET') {
+                return \Illuminate\Support\Facades\Http::response(['DeviceInfo'=>['model'=>'Fixture','serialNumber'=>'UI-SERIAL']]);
+            }
+            $this->assertSame('/ISAPI/AccessControl/AcsEvent',$path);
+            $this->assertSame('POST',$request->method());
+            return \Illuminate\Support\Facades\Http::response(['AcsEvent'=>['responseStatusStrg'=>'OK','totalMatches'=>1,'InfoList'=>[['major'=>5,'minor'=>75,'serialNo'=>12,'employeeNoString'=>'001001','time'=>now()->subMinute()->toIso8601String(),'attendanceStatus'=>'checkIn']]]]);
+        });
         $this->postJson($base.'/test-connection')->assertOk()->assertJsonPath('serial','UI-SERIAL');
         $sync=$this->postJson($base.'/sync-local');
         $this->assertSame(200,$sync->status(),json_encode($sync->json('error')));
