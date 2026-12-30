@@ -235,51 +235,53 @@ export function PlatformTenantDetailPage() {
 
       {displayTab === 'Admin Users' ? (
         <div className="rounded border border-slate-300 bg-white p-3 text-[12px]">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="text-slate-500">
-                <th>Name</th>
-                <th>Username</th>
-                <th>Roles</th>
-                <th>Status</th>
-                <th>Last Login</th>
-                <th>MFA / Device</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(tenant.admins ?? []).map((admin) => (
-                <tr key={admin.ulid} className="border-t border-slate-100">
-                  <td>{admin.user?.name}</td>
-                  <td>{admin.username}</td>
-                  <td>{admin.roles.map((role) => role.code).join(', ') || (admin.is_owner ? 'owner' : '—')}</td>
-                  <td>{admin.status}</td>
-                  <td>{admin.user?.last_login_at ? admin.user.last_login_at.slice(0, 16).replace('T', ' ') : '—'}</td>
-                  <td>{admin.user?.must_change_password ? 'Password change required' : '—'}</td>
-                  <td className="space-x-2 whitespace-nowrap">
-                    <button
-                      type="button"
-                      className="underline"
-                      onClick={() =>
-                        void run(async () => {
-                          const result = await resetTenantAdmin(tenant.ulid, admin.ulid)
-                          setCredentials({ username: result.username, password: result.temporary_password })
-                        })
-                      }
-                    >
-                      Reset Access
-                    </button>
-                    <button type="button" className="underline" onClick={() => void run(() => forceLogoutTenantAdmin(tenant.ulid, admin.ulid))}>
-                      Force Logout
-                    </button>
-                    <button type="button" className="underline" onClick={() => void run(() => deactivateTenantAdmin(tenant.ulid, admin.ulid))}>
-                      Deactivate
-                    </button>
-                  </td>
+          <div className="platform-table-scroll">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="text-slate-500">
+                  <th>Name</th>
+                  <th>Username</th>
+                  <th>Roles</th>
+                  <th>Status</th>
+                  <th>Last Login</th>
+                  <th>MFA / Device</th>
+                  <th>Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {(tenant.admins ?? []).map((admin) => (
+                  <tr key={admin.ulid} className="border-t border-slate-100">
+                    <td>{admin.user?.name}</td>
+                    <td>{admin.username}</td>
+                    <td>{admin.roles.map((role) => role.code).join(', ') || (admin.is_owner ? 'owner' : '—')}</td>
+                    <td>{admin.status}</td>
+                    <td>{admin.user?.last_login_at ? admin.user.last_login_at.slice(0, 16).replace('T', ' ') : '—'}</td>
+                    <td>{admin.user?.must_change_password ? 'Password change required' : '—'}</td>
+                    <td className="space-x-2 whitespace-nowrap">
+                      <button
+                        type="button"
+                        className="underline"
+                        onClick={() =>
+                          void run(async () => {
+                            const result = await resetTenantAdmin(tenant.ulid, admin.ulid)
+                            setCredentials({ username: result.username, password: result.temporary_password })
+                          })
+                        }
+                      >
+                        Reset Access
+                      </button>
+                      <button type="button" className="underline" onClick={() => void run(() => forceLogoutTenantAdmin(tenant.ulid, admin.ulid))}>
+                        Force Logout
+                      </button>
+                      <button type="button" className="underline" onClick={() => void run(() => deactivateTenantAdmin(tenant.ulid, admin.ulid))}>
+                        Deactivate
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : null}
 
@@ -330,40 +332,42 @@ export function PlatformTenantDetailPage() {
 
       {displayTab === 'Features' ? (
         <div className="rounded border border-slate-300 bg-white p-3 text-[12px]">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="text-slate-500">
-                <th>Feature</th>
-                <th>Effective</th>
-                <th>Override</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {(catalogQuery.data?.features ?? []).map((feature) => {
-                const effective = tenant.entitlements?.features.includes(feature.key) ?? false
-                const override = tenant.feature_overrides?.find((row) => row.feature_key === feature.key)
-                return (
-                  <tr key={feature.key} className="border-t border-slate-100">
-                    <td className="py-1">{feature.name}</td>
-                    <td>{effective ? 'Enabled' : 'Disabled'}</td>
-                    <td>{override ? (override.enabled ? 'Enabled' : 'Disabled') : 'Plan default'}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="mr-1 underline"
-                        onClick={() =>
-                          void run(() => upsertTenantFeature(tenant.ulid, feature.key, !effective, `Toggle ${feature.key}`))
-                        }
-                      >
-                        Override
-                      </button>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+          <div className="platform-table-scroll">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="text-slate-500">
+                  <th>Feature</th>
+                  <th>Effective</th>
+                  <th>Override</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {(catalogQuery.data?.features ?? []).map((feature) => {
+                  const effective = tenant.entitlements?.features.includes(feature.key) ?? false
+                  const override = tenant.feature_overrides?.find((row) => row.feature_key === feature.key)
+                  return (
+                    <tr key={feature.key} className="border-t border-slate-100">
+                      <td className="py-1">{feature.name}</td>
+                      <td>{effective ? 'Enabled' : 'Disabled'}</td>
+                      <td>{override ? (override.enabled ? 'Enabled' : 'Disabled') : 'Plan default'}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="mr-1 underline"
+                          onClick={() =>
+                            void run(() => upsertTenantFeature(tenant.ulid, feature.key, !effective, `Toggle ${feature.key}`))
+                          }
+                        >
+                          Override
+                        </button>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : null}
 
@@ -391,34 +395,38 @@ export function PlatformTenantDetailPage() {
           {devicesQuery.isLoading ? <UiSkeleton label="Loading devices…"/> : null}
           {devicesQuery.isError ? <p role="alert">Could not load devices.</p> : null}
           {displayDevicesView === 'devices' ? <div role="tabpanel" className="platform-tenant-monitor-grid">
-            <table className="w-full border-collapse text-left">
-              <thead><tr className="border-b"><th className="p-2">Name</th><th>Type</th><th>Status</th><th>Registered</th><th>Last seen</th><th>Staff approvals</th></tr></thead>
-              <tbody>{(devicesQuery.data?.devices ?? []).map((device) => (
-                <tr key={device.ulid} className="border-b">
-                  <td className="p-2">{device.name}</td><td>{device.type}</td><td>{device.status}</td>
-                  <td>{device.registered_at ? new Date(device.registered_at).toLocaleString() : '—'}</td>
-                  <td>{device.last_seen_at ? new Date(device.last_seen_at).toLocaleString() : '—'}</td>
-                  <td>Pending: {device.employee_approvals.pending} · Approved: {device.employee_approvals.approved} · Rejected: {device.employee_approvals.rejected}</td>
+            <div className="platform-table-scroll">
+              <table className="w-full border-collapse text-left">
+                <thead><tr className="border-b"><th className="p-2">Name</th><th>Type</th><th>Status</th><th>Registered</th><th>Last seen</th><th>Staff approvals</th></tr></thead>
+                <tbody>{(devicesQuery.data?.devices ?? []).map((device) => (
+                  <tr key={device.ulid} className="border-b">
+                    <td className="p-2">{device.name}</td><td>{device.type}</td><td>{device.status}</td>
+                    <td>{device.registered_at ? new Date(device.registered_at).toLocaleString() : '—'}</td>
+                    <td>{device.last_seen_at ? new Date(device.last_seen_at).toLocaleString() : '—'}</td>
+                    <td>Pending: {device.employee_approvals.pending} · Approved: {device.employee_approvals.approved} · Rejected: {device.employee_approvals.rejected}</td>
 
-                </tr>
-              ))}</tbody>
-            </table>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
           </div> : null}
           {devicesQuery.data?.devices.length === 0 && displayDevicesView === 'devices' ? <p className="pt-3">No registered devices for this tenant.</p> : null}
           {displayDevicesView === 'locations' ? <div role="tabpanel" className="platform-tenant-monitor-section">
           <strong className="block">Approximate device locations (read-only, last 30 days)</strong>
           <p className="my-2 text-[12px] text-[var(--ui-text-muted)]">Browser-reported locations rounded for privacy. Not verified physical presence; country/city names are unavailable.</p>
           <div className="platform-tenant-monitor-grid">
-            <table className="w-full text-left">
-              <thead><tr className="border-b"><th>User</th><th>Device</th><th>Approximate position</th><th>Reported accuracy</th><th>Recorded</th></tr></thead>
-              <tbody>{(devicesQuery.data?.locations ?? []).map(loc => (
-                <tr className="border-t" key={loc.ulid}>
-                  <td>{loc.username}</td><td>{loc.device_name ?? '—'}</td>
-                  <td>{[loc.city, loc.region, loc.country].filter(Boolean).join(', ') || 'Unknown'} · {loc.latitude_approx}, {loc.longitude_approx}</td>
-                  <td>{loc.accuracy_meters} m</td><td>{loc.observed_at}</td>
-                </tr>
-              ))}</tbody>
-            </table>
+            <div className="platform-table-scroll">
+              <table className="w-full text-left">
+                <thead><tr className="border-b"><th>User</th><th>Device</th><th>Approximate position</th><th>Reported accuracy</th><th>Recorded</th></tr></thead>
+                <tbody>{(devicesQuery.data?.locations ?? []).map(loc => (
+                  <tr className="border-t" key={loc.ulid}>
+                    <td>{loc.username}</td><td>{loc.device_name ?? '—'}</td>
+                    <td>{[loc.city, loc.region, loc.country].filter(Boolean).join(', ') || 'Unknown'} · {loc.latitude_approx}, {loc.longitude_approx}</td>
+                    <td>{loc.accuracy_meters} m</td><td>{loc.observed_at}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
           </div>
           </div> : null}
           {displayDevicesView === 'approvals' ? <div role="tabpanel" className="platform-tenant-monitor-section">
@@ -437,16 +445,18 @@ export function PlatformTenantDetailPage() {
             </label>
           </div>
           <div className="platform-tenant-monitor-grid">
-            <table className="w-full text-left">
-              <thead><tr className="border-b"><th>Employee</th><th>Roles</th><th>Device</th><th>Status</th><th>IP</th><th>Approx. location</th><th>Browser</th><th>Requested</th><th>Reviewed</th><th>Reviewed by</th></tr></thead>
-              <tbody>{(devicesQuery.data?.access_requests ?? []).map(item => (
-                <tr className="border-t" key={item.ulid}>
-                  <td>{item.username}</td><td>{item.role_names.join(', ') || '—'}</td><td>{item.device_name}</td><td>{item.status}</td>
-                  <td>{item.request_ip ?? '—'}</td><td>{item.request_latitude_approx !== null && item.request_longitude_approx !== null ? `${item.request_latitude_approx}, ${item.request_longitude_approx}` : '—'}</td><td className="max-w-64 break-all">{item.request_user_agent ?? '—'}</td>
-                  <td>{item.created_at ?? '—'}</td><td>{item.reviewed_at ?? '—'}</td><td>{item.reviewer_name ?? '—'}</td>
-                </tr>
-              ))}</tbody>
-            </table>
+            <div className="platform-table-scroll">
+              <table className="w-full text-left">
+                <thead><tr className="border-b"><th>Employee</th><th>Roles</th><th>Device</th><th>Status</th><th>IP</th><th>Approx. location</th><th>Browser</th><th>Requested</th><th>Reviewed</th><th>Reviewed by</th></tr></thead>
+                <tbody>{(devicesQuery.data?.access_requests ?? []).map(item => (
+                  <tr className="border-t" key={item.ulid}>
+                    <td>{item.username}</td><td>{item.role_names.join(', ') || '—'}</td><td>{item.device_name}</td><td>{item.status}</td>
+                    <td>{item.request_ip ?? '—'}</td><td>{item.request_latitude_approx !== null && item.request_longitude_approx !== null ? `${item.request_latitude_approx}, ${item.request_longitude_approx}` : '—'}</td><td className="max-w-64 break-all">{item.request_user_agent ?? '—'}</td>
+                    <td>{item.created_at ?? '—'}</td><td>{item.reviewed_at ?? '—'}</td><td>{item.reviewer_name ?? '—'}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
           </div>
           {devicesQuery.data?.access_requests.length === 0 ? <p className="pt-3">No employee access requests recorded.</p> : null}
           <div className="mt-2 flex items-center gap-2">

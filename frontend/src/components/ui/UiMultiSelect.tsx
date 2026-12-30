@@ -8,6 +8,7 @@ import {
 import { createPortal } from 'react-dom'
 import type { UiSelectOption } from './UiSelect'
 import { UI_LAYER } from './uiLayers'
+import { popupGeometry } from './popupGeometry'
 import './UiMultiSelect.css'
 
 export function UiMultiSelect({
@@ -51,19 +52,12 @@ export function UiMultiSelect({
     const trigger = rootRef.current
     if (!trigger) return
     const rect = trigger.getBoundingClientRect()
-    const gap = 4
-    const below = window.innerHeight - rect.bottom - 8
-    const above = rect.top - 8
-    const preferred = Math.max(140, maxMenuHeight)
-    const openUp = below < preferred || (above > 160 && below < above + 40)
-    const available = openUp ? above - gap : below - gap
-    setPos({
-      top: openUp ? rect.top - gap : rect.bottom + gap,
-      left: Math.max(8, Math.min(rect.left, window.innerWidth - rect.width - 8)),
-      width: rect.width,
-      maxHeight: Math.max(140, Math.min(preferred, available)),
-      openUp,
-    })
+    setPos(popupGeometry(
+      rect,
+      { width: window.innerWidth, height: window.innerHeight },
+      rect.width,
+      maxMenuHeight,
+    ))
   }
 
   useLayoutEffect(() => {

@@ -2314,7 +2314,7 @@
 .sales-return-tabs button.is-active {
   border-color: var(--ui-accent) !important;
   background: var(--ui-accent) !important;
-  color: #fff !important;
+  color: var(--ui-on-accent) !important;
 }
 
 .sales-return-screen :where(input, select, textarea) {

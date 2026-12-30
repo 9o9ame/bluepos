@@ -434,7 +434,7 @@
 .product-barcode-print-actions .is-primary {
   background: var(--ui-accent) !important;
   border-color: var(--ui-accent-strong) !important;
-  color: #fff !important;
+  color: var(--ui-on-accent) !important;
 }
 .product-barcode-print-error { color: var(--ui-danger) !important; }
 html[data-animations='off'] .product-barcode-print-modal * { transition: none !important; animation: none !important; }

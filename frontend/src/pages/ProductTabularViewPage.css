@@ -288,6 +288,9 @@
   .product-tabular-set-text {
     grid-column: 1 / -1;
   }
+  .product-tabular-set-combo { min-width: 0; width: 100%; }
+  .product-tabular-grid .pos-grid-wrap { overflow-x: auto; }
+  .product-tabular-update-actions, .product-tabular-actions { flex-wrap: wrap; }
 
   .product-tabular-update-actions,
   .product-tabular-actions {
@@ -309,4 +312,9 @@
   .product-tabular-summary {
     justify-self: start;
   }
+}
+
+@media (max-width: 480px) {
+  .product-tabular-primary-row { grid-template-columns: minmax(0, 1fr); }
+  .product-tabular-pager { flex-wrap: wrap; }
 }

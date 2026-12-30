@@ -186,15 +186,17 @@ export function PlatformDashboardPage() {
       <div className="platform-dashboard-card">
         <h2 className="mb-2 text-sm font-semibold">Recently created tenants</h2>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-[12px]">
-            <thead><tr className="border-b border-[var(--ui-border)] text-[var(--ui-text-muted)]"><th className="py-1">Code</th><th>Name</th><th>Admin Username</th><th>Tenant Status</th><th>Plan</th></tr></thead>
-            <tbody>{(data?.recent_tenants ?? []).map((tenant) => (
-              <tr key={tenant.ulid} className="border-b border-[var(--ui-border)]">
-                <td className="py-1"><Link className="font-semibold" to={`/platform/tenants/${tenant.ulid}`}>{tenant.code}</Link></td>
-                <td>{tenant.name}</td><td className="font-mono">{tenant.admin_username ?? '—'}</td><td>{tenant.status}</td><td>{tenant.plan?.code ?? '—'}</td>
-              </tr>
-            ))}</tbody>
-          </table>
+          <div className="platform-table-scroll">
+            <table className="w-full text-left text-[12px]">
+              <thead><tr className="border-b border-[var(--ui-border)] text-[var(--ui-text-muted)]"><th className="py-1">Code</th><th>Name</th><th>Admin Username</th><th>Tenant Status</th><th>Plan</th></tr></thead>
+              <tbody>{(data?.recent_tenants ?? []).map((tenant) => (
+                <tr key={tenant.ulid} className="border-b border-[var(--ui-border)]">
+                  <td className="py-1"><Link className="font-semibold" to={`/platform/tenants/${tenant.ulid}`}>{tenant.code}</Link></td>
+                  <td>{tenant.name}</td><td className="font-mono">{tenant.admin_username ?? '—'}</td><td>{tenant.status}</td><td>{tenant.plan?.code ?? '—'}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
         </div>
       </div>
     </section>

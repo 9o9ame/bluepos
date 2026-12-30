@@ -1,3 +1,10 @@
+## 2026-12-30 — Dark mode and responsive layout hardening
+
+- Audited tenant and platform entry layouts; fixed shared dropdown viewport geometry and scroll, standard modal footer wrapping, dark-mode selected-state contrast, platform compact rail and legacy table containment, Purchase list filters, Product Tabular View, Stock Taking and Attendance mapping layout. Preserved approved POS geometry and business logic.
+- Added five popup geometry tests to the UI design-system check; isolated Chromium component fixture exercises narrow menus and modal actions. See [audit and remaining live acceptance matrix](BLUEPOS_DARK_RESPONSIVE_AUDIT.md). No database or production changes.
+
+---
+
 ## 2026-12-30 — RR-4 purchase and purchase-return product values reconciled
 
 - Extended `feature/reports` statement with tax-exclusive purchase line value, return value and net purchase line value, including verified free units, signed purchase revision deltas, zero-quantity cost corrections, and discount-only revisions. Entire invoice header totals are reconciled, but freight/loading/charges, invoice-level other discounts/trade offers, taxes and round-off are deliberately not allocated to products (no invented distributed costs).

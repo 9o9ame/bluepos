@@ -51,50 +51,52 @@ export function PlatformRolesPage() {
           </button>
         </form>
       ) : null}
-      <table className="w-full border border-slate-300 bg-white text-left text-[12px]">
-        <thead className="bg-slate-50 text-slate-500">
-          <tr>
-            <th className="p-2">Role</th>
-            <th>Code</th>
-            <th>Type</th>
-            <th>Status</th>
-            <th>Users Assigned</th>
-            <th>Updated At</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(query.data ?? []).map((role) => (
-            <tr key={role.ulid} className="border-t border-slate-200">
-              <td className="p-2">{role.name}</td>
-              <td>{role.code}</td>
-              <td>{role.is_system ? 'System' : 'Custom'}{role.code === 'super_admin' ? ' · Protected' : ''}</td>
-              <td>{role.is_active ? 'Active' : 'Inactive'}</td>
-              <td>{role.users_assigned ?? 0}</td>
-              <td>{role.updated_at ? role.updated_at.slice(0, 16).replace('T', ' ') : '—'}</td>
-              <td className="space-x-2 whitespace-nowrap p-1">
-                <Link className="font-semibold underline" to={`/platform/access/roles/${role.ulid}`}>
-                  {role.is_system ? 'View' : 'Permissions'}
-                </Link>
-                {canEdit && !role.is_system ? (
-                  <button
-                    type="button"
-                    className="underline"
-                    onClick={() => void run(() => updatePlatformRole(role.ulid, { is_active: !role.is_active }))}
-                  >
-                    {role.is_active ? 'Deactivate' : 'Activate'}
-                  </button>
-                ) : null}
-                {canDelete && !role.is_system ? (
-                  <button type="button" className="underline" onClick={() => void run(() => deletePlatformRole(role.ulid))}>
-                    Delete
-                  </button>
-                ) : null}
-              </td>
+      <div className="platform-table-scroll">
+        <table className="w-full border border-slate-300 bg-white text-left text-[12px]">
+          <thead className="bg-slate-50 text-slate-500">
+            <tr>
+              <th className="p-2">Role</th>
+              <th>Code</th>
+              <th>Type</th>
+              <th>Status</th>
+              <th>Users Assigned</th>
+              <th>Updated At</th>
+              <th>Actions</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {(query.data ?? []).map((role) => (
+              <tr key={role.ulid} className="border-t border-slate-200">
+                <td className="p-2">{role.name}</td>
+                <td>{role.code}</td>
+                <td>{role.is_system ? 'System' : 'Custom'}{role.code === 'super_admin' ? ' · Protected' : ''}</td>
+                <td>{role.is_active ? 'Active' : 'Inactive'}</td>
+                <td>{role.users_assigned ?? 0}</td>
+                <td>{role.updated_at ? role.updated_at.slice(0, 16).replace('T', ' ') : '—'}</td>
+                <td className="space-x-2 whitespace-nowrap p-1">
+                  <Link className="font-semibold underline" to={`/platform/access/roles/${role.ulid}`}>
+                    {role.is_system ? 'View' : 'Permissions'}
+                  </Link>
+                  {canEdit && !role.is_system ? (
+                    <button
+                      type="button"
+                      className="underline"
+                      onClick={() => void run(() => updatePlatformRole(role.ulid, { is_active: !role.is_active }))}
+                    >
+                      {role.is_active ? 'Deactivate' : 'Activate'}
+                    </button>
+                  ) : null}
+                  {canDelete && !role.is_system ? (
+                    <button type="button" className="underline" onClick={() => void run(() => deletePlatformRole(role.ulid))}>
+                      Delete
+                    </button>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   )
 }

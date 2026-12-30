@@ -2321,8 +2321,10 @@ textarea {
   }
 
   .platform-body {
-    flex-direction: column;
+    /* The current platform navigation is a vertical rail, not the retired horizontal nav. */
+    flex-direction: row;
     overflow: hidden;
+    min-height: 0;
   }
 
   .platform-nav {

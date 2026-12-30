@@ -56,3 +56,12 @@
 @media (prefers-reduced-motion: reduce) {
   .platform-shell .platform-main button, .platform-shell .platform-account-trigger { transition: none; }
 }
+
+/* Legacy platform tables are scrollable within their own card rather than
+   expanding the main pane and moving every other control off-screen. */
+.platform-table-scroll { max-width: 100%; min-width: 0; overflow-x: auto; }
+@media (max-width: 767px) {
+  .platform-main form :where(input, textarea) { min-width: 0; max-width: 100%; }
+  .platform-main section { min-width: 0; }
+  .platform-tenant-primary-tabs { flex-wrap: wrap; }
+}

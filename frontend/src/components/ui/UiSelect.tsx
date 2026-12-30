@@ -12,6 +12,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { UI_LAYER } from './uiLayers'
+import { popupGeometry } from './popupGeometry'
 import './UiSelect.css'
 
 export type UiSelectOption = {
@@ -179,36 +180,13 @@ export function UiSelect({
     if (!trigger) return
 
     const rect = trigger.getBoundingClientRect()
-    const gap = 4
-    const spaceBelow = window.innerHeight - rect.bottom - 8
-    const spaceAbove = rect.top - 8
-    const autoOpenUp =
-      spaceBelow < maxMenuHeight ||
-      (spaceAbove > 140 && spaceBelow < spaceAbove + 40)
-    const openUp =
-      menuPlacement === 'up'
-        ? true
-        : menuPlacement === 'down'
-          ? false
-          : autoOpenUp
-    const available = openUp ? spaceAbove - gap : spaceBelow - gap
-    const resolvedMaxHeight = Math.max(
-      120,
-      Math.min(maxMenuHeight, available),
-    )
-
-    const menuWidth = Math.max(rect.width, menuMinWidth ?? 0)
-
-    setPos({
-      top: openUp ? rect.top - gap : rect.bottom + gap,
-      left: Math.max(
-        8,
-        Math.min(rect.left, window.innerWidth - menuWidth - 8),
-      ),
-      width: rect.width,
-      maxHeight: resolvedMaxHeight,
-      openUp,
-    })
+    setPos(popupGeometry(
+      rect,
+      { width: window.innerWidth, height: window.innerHeight },
+      Math.max(rect.width, menuMinWidth ?? 0),
+      maxMenuHeight,
+      menuPlacement,
+    ))
   }
 
   function openMenu() {
@@ -546,14 +524,8 @@ export function UiSelect({
                 bottom: pos.openUp
                   ? window.innerHeight - pos.top
                   : undefined,
-                left: Math.max(
-                  8,
-                  Math.min(
-                    pos.left,
-                    window.innerWidth - Math.max(pos.width, menuMinWidth ?? pos.width) - 8,
-                  ),
-                ),
-                width: Math.max(pos.width, menuMinWidth ?? pos.width),
+                left: pos.left,
+                width: pos.width,
                 maxHeight: pos.maxHeight,
                 zIndex: menuZIndex,
               }}
@@ -595,92 +567,86 @@ export function UiSelect({
                 </div>
               ) : null}
 
-              {menuColumns?.length ? (
-                <div
-                  className="ui-select-columns-header"
-                  style={{ gridTemplateColumns: columnTemplate }}
-                  aria-hidden
-                >
-                  {menuColumns.map((column, index) => (
-                    <span
-                      key={`${column.header}-${index}`}
-                      data-column-tone={column.tone}
-                    >
-                      {column.header}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-
-              <div
-                className="ui-select-menu-inner bp-fancy-select-menu-inner"
-                style={{
-                  maxHeight: Math.max(
-                    80,
-                    pos.maxHeight - (searchable && !searchInTrigger ? 40 : 8),
-                  ),
-                }}
-              >
-                {filteredOptions.length > 0 ? (
-                  filteredOptions.map((option, index) => {
-                    const isSelected = option.value === currentValue
-                    const isActive = index === activeIndex
-
-                    return (
-                      <button
-                        ref={(node) => {
-                          optionRefs.current[index] = node
-                        }}
-                        id={`${listId}-option-${index}`}
-                        key={option.value || `empty-${index}`}
-                        type="button"
-                        role="option"
-                        aria-selected={isSelected}
-                        disabled={option.disabled}
-                        title={option.title}
-                        className={[
-                          'ui-select-option',
-                          'bp-fancy-select-option',
-                          isSelected ? 'is-selected' : '',
-                          isActive ? 'is-active' : '',
-                          option.disabled ? 'is-disabled' : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' ')}
-                        onMouseEnter={() => setActiveIndex(index)}
-                        onClick={() => {
-                          if (option.disabled) return
-                          pick(option.value)
-                        }}
-                        style={menuColumns?.length ? { gridTemplateColumns: columnTemplate } : undefined}
+              <div className="ui-select-menu-inner bp-fancy-select-menu-inner">
+                <div style={menuColumns?.length && menuMinWidth ? { minWidth: menuMinWidth - 10 } : undefined}>
+                {menuColumns?.length ? (
+                  <div
+                    className="ui-select-columns-header"
+                    style={{ gridTemplateColumns: columnTemplate }}
+                    aria-hidden
+                  >
+                    {menuColumns.map((column, index) => (
+                      <span
+                        key={`${column.header}-${index}`}
+                        data-column-tone={column.tone}
                       >
-                        {menuColumns?.length ? (
-                          (option.columns ?? [option.label]).map((value, columnIndex) => (
+                        {column.header}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+
+                  {filteredOptions.length > 0 ? (
+                    filteredOptions.map((option, index) => {
+                      const isSelected = option.value === currentValue
+                      const isActive = index === activeIndex
+
+                      return (
+                        <button
+                          ref={(node) => {
+                            optionRefs.current[index] = node
+                          }}
+                          id={`${listId}-option-${index}`}
+                          key={option.value || `empty-${index}`}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          disabled={option.disabled}
+                          title={option.title}
+                          className={[
+                            'ui-select-option',
+                            'bp-fancy-select-option',
+                            isSelected ? 'is-selected' : '',
+                            isActive ? 'is-active' : '',
+                            option.disabled ? 'is-disabled' : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' ')}
+                          onMouseEnter={() => setActiveIndex(index)}
+                          onClick={() => {
+                            if (option.disabled) return
+                            pick(option.value)
+                          }}
+                          style={menuColumns?.length ? { gridTemplateColumns: columnTemplate } : undefined}
+                        >
+                          {menuColumns?.length ? (
+                            (option.columns ?? [option.label]).map((value, columnIndex) => (
+                              <span
+                                className="ui-select-option-cell"
+                                data-column-tone={menuColumns[columnIndex]?.tone}
+                                key={`${option.value}-${columnIndex}`}
+                              >
+                                {value}
+                              </span>
+                            ))
+                          ) : (
+                            <span>{option.label}</span>
+                          )}
+                          {isSelected ? (
                             <span
-                              className="ui-select-option-cell"
-                              data-column-tone={menuColumns[columnIndex]?.tone}
-                              key={`${option.value}-${columnIndex}`}
+                              className="ui-select-check bp-fancy-select-check"
+                              aria-hidden
                             >
-                              {value}
+                              ✓
                             </span>
-                          ))
-                        ) : (
-                          <span>{option.label}</span>
-                        )}
-                        {isSelected ? (
-                          <span
-                            className="ui-select-check bp-fancy-select-check"
-                            aria-hidden
-                          >
-                            ✓
-                          </span>
-                        ) : null}
-                      </button>
-                    )
-                  })
-                ) : (
-                  <div className="ui-select-empty">No matching options</div>
-                )}
+                          ) : null}
+                        </button>
+                      )
+                    })
+                  ) : (
+                    <div className="ui-select-empty">No matching options</div>
+                  )}
+                </div>
               </div>
             </div>,
             document.body,

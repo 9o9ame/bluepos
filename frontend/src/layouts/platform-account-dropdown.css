@@ -137,3 +137,10 @@
     transition: none;
   }
 }
+
+/* Keep the menu inside the usable viewport, including short landscape screens. */
+.platform-account-menu { max-height: min(70dvh, calc(100dvh - 120px)); overflow-y: auto; }
+@media (max-width: 480px) {
+  .platform-account-dropdown { width: 100%; min-width: 0; }
+  .platform-account-menu { max-height: min(65dvh, calc(100dvh - 115px)); }
+}

@@ -61,34 +61,36 @@ export function PlatformAccountSecurityPage() {
 
       <div id="devices" className="rounded border border-slate-300 bg-white p-3 text-[12px]">
         <h2 className="mb-2 font-semibold">Trusted Devices</h2>
-        <table className="w-full text-left">
-          <thead>
-            <tr className="text-slate-500">
-              <th>Device</th>
-              <th>Status</th>
-              <th>Trusted until</th>
-              <th>Last seen</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {(devicesQuery.data ?? []).map((device) => (
-              <tr key={device.ulid} className="border-t">
-                <td>{device.name ?? 'Browser'}</td>
-                <td>{device.status}{device.trusted ? ' · trusted' : ''}</td>
-                <td>{device.trusted_until ?? '—'}</td>
-                <td>{device.last_seen_at ?? '—'}</td>
-                <td>
-                  {device.status !== 'revoked' ? (
-                    <button type="button" className="underline" onClick={() => void run(() => revokePlatformDevice(device.ulid))}>
-                      Revoke
-                    </button>
-                  ) : null}
-                </td>
+        <div className="platform-table-scroll">
+          <table className="w-full text-left">
+            <thead>
+              <tr className="text-slate-500">
+                <th>Device</th>
+                <th>Status</th>
+                <th>Trusted until</th>
+                <th>Last seen</th>
+                <th></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {(devicesQuery.data ?? []).map((device) => (
+                <tr key={device.ulid} className="border-t">
+                  <td>{device.name ?? 'Browser'}</td>
+                  <td>{device.status}{device.trusted ? ' · trusted' : ''}</td>
+                  <td>{device.trusted_until ?? '—'}</td>
+                  <td>{device.last_seen_at ?? '—'}</td>
+                  <td>
+                    {device.status !== 'revoked' ? (
+                      <button type="button" className="underline" onClick={() => void run(() => revokePlatformDevice(device.ulid))}>
+                        Revoke
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div id="sessions" className="rounded border border-slate-300 bg-white p-3 text-[12px]">
@@ -98,44 +100,46 @@ export function PlatformAccountSecurityPage() {
             Logout all other sessions
           </button>
         </div>
-        <table className="w-full text-left">
-          <thead>
-            <tr className="text-slate-500">
-              <th>Device</th>
-              <th>Browser</th>
-              <th>IP</th>
-              <th>Created</th>
-              <th>Last activity</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {(sessionsQuery.data ?? [])
-              .filter((session) => !session.revoked_at)
-              .map((session) => {
-                const parsed = parseAgent(session.user_agent)
-                return (
-                  <tr key={session.ulid} className="border-t">
-                    <td>
-                      {parsed.device}
-                      {session.current ? ' · current' : ''}
-                    </td>
-                    <td>{parsed.browser}</td>
-                    <td>{session.ip_address ?? '—'}</td>
-                    <td>{session.created_at ?? '—'}</td>
-                    <td>{session.last_seen_at ?? '—'}</td>
-                    <td>
-                      {session.current ? null : (
-                        <button type="button" className="underline" onClick={() => void run(() => revokePlatformSession(session.ulid))}>
-                          Revoke
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                )
-              })}
-          </tbody>
-        </table>
+        <div className="platform-table-scroll">
+          <table className="w-full text-left">
+            <thead>
+              <tr className="text-slate-500">
+                <th>Device</th>
+                <th>Browser</th>
+                <th>IP</th>
+                <th>Created</th>
+                <th>Last activity</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {(sessionsQuery.data ?? [])
+                .filter((session) => !session.revoked_at)
+                .map((session) => {
+                  const parsed = parseAgent(session.user_agent)
+                  return (
+                    <tr key={session.ulid} className="border-t">
+                      <td>
+                        {parsed.device}
+                        {session.current ? ' · current' : ''}
+                      </td>
+                      <td>{parsed.browser}</td>
+                      <td>{session.ip_address ?? '—'}</td>
+                      <td>{session.created_at ?? '—'}</td>
+                      <td>{session.last_seen_at ?? '—'}</td>
+                      <td>
+                        {session.current ? null : (
+                          <button type="button" className="underline" onClick={() => void run(() => revokePlatformSession(session.ulid))}>
+                            Revoke
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
   )

@@ -1248,7 +1248,7 @@ html[data-animations='off'] .pie-product-combo-arrow {
 .pie-btn.is-post {
   border-color: var(--ui-accent) !important;
   background: var(--ui-accent) !important;
-  color: #fff !important;
+  color: var(--ui-on-accent) !important;
 }
 
 .pie-btn.is-new { color: var(--ui-info) !important; }
@@ -1601,6 +1601,17 @@ html[data-animations='off'] .purchase-entry-screen * {
       140px;
     gap: 4px;
   }
+}
+
+@media (max-width: 760px) {
+  .purchase-list-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .purchase-list-filters > .ui-date-range,
+  .purchase-list-filters > .purchase-list-search { grid-column: 1 / -1; }
+  .purchase-list-page .desktop-panel-body { overflow-y: auto; }
+  .purchase-list-grid { min-height: 150px; }
+  .purchase-list-foot { flex-wrap: wrap; }
 }
 
 

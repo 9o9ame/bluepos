@@ -504,7 +504,7 @@
 .bp-style-modal-btn.is-primary {
   border-color: var(--ui-accent) !important;
   background: var(--ui-accent) !important;
-  color: #fff !important;
+  color: var(--ui-on-accent) !important;
 }
 .bp-style-toggle.is-active .bp-style-toggle-track,
 .bp-style-toggle input:checked + .bp-style-toggle-track {

@@ -161,7 +161,7 @@
   border: 1px solid var(--ui-select-arrow-border, var(--ui-accent));
   border-radius: var(--control-radius);
   background: var(--ui-select-arrow-face);
-  color: #fff;
+  color: var(--ui-on-accent);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, .28),
     var(--ui-control-shadow);
@@ -185,6 +185,8 @@
 
 .ui-select-menu {
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--ui-border);
   border-radius: var(--panel-radius);
@@ -246,7 +248,8 @@
 }
 
 .ui-select-menu-inner {
-  max-height: inherit;
+  min-height: 0;
+  flex: 1 1 auto;
   overflow: auto;
   padding: 4px;
   overscroll-behavior: contain;
@@ -327,6 +330,7 @@ html[data-animations='off'] .ui-select-option {
 
 /* ---------- SEARCHABLE SELECT ---------- */
 .ui-select-search-wrap {
+  flex: 0 0 auto;
   padding: 5px;
   border-bottom: 1px solid var(--ui-border);
   background: var(--ui-surface-subtle);
