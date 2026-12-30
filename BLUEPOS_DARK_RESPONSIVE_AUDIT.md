@@ -7,7 +7,7 @@
 - Shared Simple/Table Dropdown and multi-select: fixed portalled menu widths larger than the screen, wrong-side opening when neither side could fit the desktop menu, and forced minimum heights that clipped short viewports. Table column headings and rows scroll together without changing their desktop column definitions.
 - Theme: solid accent controls use matching foreground ink in dark mode; selected dropdown rows and report options use readable theme surfaces. Fixed platform header/action contrast, and applied the same token to legacy POS, Definition, barcode and calendar states.
 - Shared standard modals use the dynamic viewport and wrap footer actions. Dialog contents scroll inside the modal.
-- Super Admin: narrow screens retain a compact vertical rail rather than a tall sidebar above the workspace. Navigation remains accessible by its name, account dropdown is bounded by the screen, and legacy data tables scroll independently of the main pane. Plans and permission controls wrap.
+- Super Admin: narrow screens retain a compact vertical rail rather than a tall sidebar above the workspace. Navigation remains accessible by its name, account dropdown is bounded by the screen, and legacy data tables scroll independently of the main pane. Plans and permission controls wrap. Populated tenant detail status actions wrap on phones; tenant, platform-user and role editors use graduated one/two/four-column layouts.
 - Purchase list filter fields, Product Tabular set-text control, Stock Taking toolbar, and Attendance mapping controls fit smaller viewports. Sales Invoice and other approved dense desktop layouts retain their intentional internal horizontal scroll, not an unapproved redesign.
 
 ## Verification

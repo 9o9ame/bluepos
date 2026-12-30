@@ -86,7 +86,7 @@ export function PlatformRoleEditorPage() {
       {locked ? <p className="text-[12px] text-slate-600">SUPER_ADMIN is a protected system role. Permissions stay synchronized with the catalogue.</p> : null}
 
       <form
-        className="grid grid-cols-3 gap-2 rounded border border-slate-300 bg-white p-3 text-[12px]"
+        className="grid grid-cols-1 gap-2 rounded sm:grid-cols-2 lg:grid-cols-3 border border-slate-300 bg-white p-3 text-[12px]"
         onSubmit={(event) => {
           event.preventDefault()
           if (!canEdit || locked) {

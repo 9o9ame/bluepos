@@ -98,7 +98,7 @@ export function PlatformTenantsPage() {
     <section className="space-y-4">
       <h1 className="text-lg font-semibold">Tenants</h1>
       {error ? <p className="text-[12px] text-red-700">{error}</p> : null}
-      <form className="grid grid-cols-4 gap-2 rounded border border-slate-300 bg-white p-3 text-[12px]" onSubmit={onCreate}>
+      <form className="grid grid-cols-1 gap-2 rounded sm:grid-cols-2 lg:grid-cols-4 border border-slate-300 bg-white p-3 text-[12px]" onSubmit={onCreate}>
         {(
           [
             ['tenant_name', 'Business name'],

@@ -126,7 +126,7 @@ export function PlatformTenantDetailPage() {
       {displayTab === 'Overview' ? (
         <div className="space-y-3 rounded border border-slate-300 bg-white p-3 text-[12px]">
           <form
-            className="grid grid-cols-2 gap-2"
+            className="grid grid-cols-1 gap-2 sm:grid-cols-2"
             onSubmit={(event: FormEvent) => {
               event.preventDefault()
               const form = event.target as HTMLFormElement
@@ -156,7 +156,7 @@ export function PlatformTenantDetailPage() {
               Currency
               <input name="currency_code" className="mt-1 h-8 w-full rounded border px-2" defaultValue={tenant.currency_code} maxLength={3} />
             </label>
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <button type="submit" className="rounded bg-slate-950 px-3 py-1 text-white">
                 Save tenant
               </button>
@@ -192,9 +192,9 @@ export function PlatformTenantDetailPage() {
               Seed reference COA
             </button>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <input
-              className="h-8 flex-1 rounded border border-slate-300 px-2"
+              className="h-8 min-w-0 basis-full sm:basis-40 flex-1 rounded border border-slate-300 px-2"
               placeholder="Reason for suspend or delete"
               value={reason}
               onChange={(event) => setReason(event.target.value)}
