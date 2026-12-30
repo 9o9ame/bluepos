@@ -264,3 +264,12 @@
   color: var(--ui-text-muted);
   cursor: not-allowed;
 }
+
+@media (max-width: 900px) {
+  .stock-taking-toolbar { align-items: stretch; flex-direction: column; }
+  .stock-taking-toolbar-left, .stock-taking-toolbar-right, .stock-taking-footer { flex-wrap: wrap; }
+  .stock-taking-toolbar-right { margin-left: 0; }
+  .stock-taking-toolbar-left .ui-select { max-width: 100%; }
+  .stock-taking-grid-card, .stock-taking-line-card { min-height: 160px; }
+  .stock-taking-page { height: auto; min-height: 100%; }
+}

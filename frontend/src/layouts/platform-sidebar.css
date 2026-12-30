@@ -31,7 +31,23 @@
 .platform-sidebar-frame[data-collapsed="true"] .platform-sidebar-group-trigger,
 .platform-sidebar-frame[data-collapsed="true"] .platform-sidebar-footer-item { justify-content: center; padding: 8px 0; }
 .platform-sidebar-frame[data-collapsed="true"] .platform-sidebar-link.is-indent { padding-left: 0; }
-@media (max-width: 640px) { .platform-sidebar-frame { width: 76px; flex-basis: 76px; } .platform-sidebar-frame .platform-sidebar-brand-text, .platform-sidebar-frame .platform-sidebar-item-label, .platform-sidebar-frame .platform-sidebar-group-chevron { display: none; } .platform-sidebar-frame .platform-sidebar-link, .platform-sidebar-frame .platform-sidebar-footer-item { justify-content: center; } }
+/* On touch / narrow screens keep the rail usable without shrinking the page
+   on pointer focus. The inner links remain vertically scrollable. */
+@media (max-width: 767px) {
+  .platform-sidebar-frame:not([data-collapsed="true"]), .platform-sidebar-frame[data-collapsed="true"] {
+    width: 58px; flex-basis: 58px; padding: 5px 3px;
+  }
+  .platform-sidebar-frame .platform-sidebar-panel { padding: 5px; }
+  .platform-sidebar-frame .platform-sidebar-brand-text,
+  .platform-sidebar-frame .platform-sidebar-search,
+  .platform-sidebar-frame .platform-sidebar-label,
+  .platform-sidebar-frame .platform-sidebar-item-label,
+  .platform-sidebar-frame .platform-sidebar-group-chevron { display: none; }
+  .platform-sidebar-frame .platform-sidebar-link,
+  .platform-sidebar-frame .platform-sidebar-group-trigger,
+  .platform-sidebar-frame .platform-sidebar-footer-item { justify-content: center; padding: 8px 0; }
+  .platform-sidebar-frame .platform-sidebar-link.is-indent { padding-left: 0; }
+}
 [data-animations="off"] .platform-sidebar-frame, [data-animations="off"] .platform-sidebar-link, [data-animations="off"] .platform-sidebar-group-trigger, [data-animations="off"] .platform-sidebar-footer-item { transition: none; }
 @media (prefers-reduced-motion: reduce) { .platform-sidebar-frame, .platform-sidebar-link, .platform-sidebar-group-trigger, .platform-sidebar-footer-item { transition: none; } }
 
@@ -198,4 +214,10 @@
 .platform-sidebar-group-trigger:is(:hover, :focus-visible) svg,
 .platform-sidebar-footer-item:is(:hover, :focus-visible) svg {
   color: var(--ui-accent-strong);
+}
+
+@media (max-width: 767px) {
+  .platform-sidebar-frame[data-collapsed] .platform-sidebar-panel { padding: 5px; }
+  .platform-sidebar-frame[data-collapsed] .platform-sidebar-brand { padding: 0 0 5px; }
+  .platform-sidebar-frame[data-collapsed] :is(.platform-sidebar-link, .platform-sidebar-group-trigger, .platform-sidebar-footer-item) { padding-inline: 0; }
 }

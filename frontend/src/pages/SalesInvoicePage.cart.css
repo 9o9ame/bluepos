@@ -2296,7 +2296,7 @@ html[data-animations='off'] .sales-product-combo-toggle > span {
 .sales-reference-screen .sales-payment-method.is-active {
   border-color: var(--ui-accent) !important;
   background: var(--ui-accent) !important;
-  color: #fff !important;
+  color: var(--ui-on-accent) !important;
 }
 
 .sales-reference-screen :where(

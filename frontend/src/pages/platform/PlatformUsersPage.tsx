@@ -77,7 +77,7 @@ export function PlatformUsersPage() {
       <h1 className="text-lg font-semibold">Platform Users</h1>
       {error ? <p className="text-[12px] text-[var(--ui-danger)]">{error}</p> : null}
       {canCreate ? (
-        <form className="grid grid-cols-4 gap-2 rounded border border-slate-300 bg-white p-3 text-[12px]" onSubmit={onCreate}>
+        <form className="grid grid-cols-1 gap-2 rounded sm:grid-cols-2 lg:grid-cols-4 border border-slate-300 bg-white p-3 text-[12px]" onSubmit={onCreate}>
           <label className="font-semibold">
             Name
             <input className="mt-1 h-8 w-full rounded border px-2" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
@@ -131,7 +131,7 @@ export function PlatformUsersPage() {
             Force password change
           </label>
           {form.role_ulids.some((ulid) => (rolesQuery.data ?? []).find((role) => role.ulid === ulid)?.code === 'super_admin') ? (
-            <label className="col-span-2 font-semibold">
+            <label className="sm:col-span-2 font-semibold">
               Super Admin reason
               <input className="mt-1 h-8 w-full rounded border px-2" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} required />
             </label>
@@ -144,71 +144,73 @@ export function PlatformUsersPage() {
         </form>
       ) : null}
 
-      <table className="w-full border border-slate-300 bg-white text-left text-[12px]">
-        <thead className="bg-slate-50 text-slate-500">
-          <tr>
-            <th className="p-2">Name</th>
-            <th>Email</th>
-            <th>Roles</th>
-            <th>MFA</th>
-            <th>Status</th>
-            <th>Last Login</th>
-            <th>Last Seen</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(usersQuery.data ?? []).map((user) => (
-            <tr key={user.ulid} className="border-t border-slate-200">
-              <td className="p-2">{user.name}</td>
-              <td>{user.email}</td>
-              <td>{(user.roles ?? []).map((role) => role.code).join(', ') || '—'}</td>
-              <td>{user.mfa?.enabled ? user.mfa.method.replace('_', ' ') : 'Off'}</td>
-              <td>{user.status}</td>
-              <td>{user.last_login_at ? user.last_login_at.slice(0, 16).replace('T', ' ') : '—'}</td>
-              <td>{user.last_seen_at ? user.last_seen_at.slice(0, 16).replace('T', ' ') : '—'}</td>
-              <td className="space-x-1 whitespace-nowrap p-1">
-                {canAssign ? (
-                  <button type="button" className="underline" onClick={() => setAssigning(user)}>
-                    Assign Roles
-                  </button>
-                ) : null}
-                {canReset ? (
-                  <button
-                    type="button"
-                    className="underline"
-                    onClick={() =>
-                      void run(async () => {
-                        const reset = await resetPlatformUserPassword(user.ulid)
-                        if (reset.temporary_password) {
-                          setCredentials({ username: reset.email, password: reset.temporary_password })
-                        }
-                      })
-                    }
-                  >
-                    Reset Password
-                  </button>
-                ) : null}
-                {canLogout ? (
-                  <button type="button" className="underline" onClick={() => void run(() => forceLogoutPlatformUser(user.ulid))}>
-                    Force Logout
-                  </button>
-                ) : null}
-                {user.status === 'active' && canDeactivate ? (
-                  <button type="button" className="underline" onClick={() => void run(() => deactivatePlatformUser(user.ulid))}>
-                    Deactivate
-                  </button>
-                ) : null}
-                {user.status !== 'active' && canActivate ? (
-                  <button type="button" className="underline" onClick={() => void run(() => activatePlatformUser(user.ulid))}>
-                    Activate
-                  </button>
-                ) : null}
-              </td>
+      <div className="platform-table-scroll">
+        <table className="w-full border border-slate-300 bg-white text-left text-[12px]">
+          <thead className="bg-slate-50 text-slate-500">
+            <tr>
+              <th className="p-2">Name</th>
+              <th>Email</th>
+              <th>Roles</th>
+              <th>MFA</th>
+              <th>Status</th>
+              <th>Last Login</th>
+              <th>Last Seen</th>
+              <th>Actions</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {(usersQuery.data ?? []).map((user) => (
+              <tr key={user.ulid} className="border-t border-slate-200">
+                <td className="p-2">{user.name}</td>
+                <td>{user.email}</td>
+                <td>{(user.roles ?? []).map((role) => role.code).join(', ') || '—'}</td>
+                <td>{user.mfa?.enabled ? user.mfa.method.replace('_', ' ') : 'Off'}</td>
+                <td>{user.status}</td>
+                <td>{user.last_login_at ? user.last_login_at.slice(0, 16).replace('T', ' ') : '—'}</td>
+                <td>{user.last_seen_at ? user.last_seen_at.slice(0, 16).replace('T', ' ') : '—'}</td>
+                <td className="space-x-1 whitespace-nowrap p-1">
+                  {canAssign ? (
+                    <button type="button" className="underline" onClick={() => setAssigning(user)}>
+                      Assign Roles
+                    </button>
+                  ) : null}
+                  {canReset ? (
+                    <button
+                      type="button"
+                      className="underline"
+                      onClick={() =>
+                        void run(async () => {
+                          const reset = await resetPlatformUserPassword(user.ulid)
+                          if (reset.temporary_password) {
+                            setCredentials({ username: reset.email, password: reset.temporary_password })
+                          }
+                        })
+                      }
+                    >
+                      Reset Password
+                    </button>
+                  ) : null}
+                  {canLogout ? (
+                    <button type="button" className="underline" onClick={() => void run(() => forceLogoutPlatformUser(user.ulid))}>
+                      Force Logout
+                    </button>
+                  ) : null}
+                  {user.status === 'active' && canDeactivate ? (
+                    <button type="button" className="underline" onClick={() => void run(() => deactivatePlatformUser(user.ulid))}>
+                      Deactivate
+                    </button>
+                  ) : null}
+                  {user.status !== 'active' && canActivate ? (
+                    <button type="button" className="underline" onClick={() => void run(() => activatePlatformUser(user.ulid))}>
+                      Activate
+                    </button>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       {assigning ? (
         <AssignRolesModal

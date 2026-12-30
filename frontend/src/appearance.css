@@ -933,6 +933,7 @@ html[data-animations='off'] #root *::after {
   --ui-accent: var(--appearance-accent);
   --ui-accent-soft: color-mix(in srgb, var(--appearance-accent) 12%, var(--ui-surface));
   --ui-accent-strong: color-mix(in srgb, var(--appearance-accent) 82%, black);
+  --ui-on-accent: #fff;
   --ui-success: #16834a;
   --ui-warning: #b56a00;
   --ui-danger: #c53b36;
@@ -1057,10 +1058,10 @@ html[data-animations='off'] #root *::after {
   --ui-select-hover-text: color-mix(in srgb, var(--ui-accent) 72%, white);
   --ui-select-selected-face: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--ui-accent) 68%, black),
-    var(--ui-accent)
+    color-mix(in srgb, var(--ui-accent) 32%, var(--ui-surface)),
+    color-mix(in srgb, var(--ui-accent) 45%, var(--ui-surface))
   );
-  --ui-select-selected-text: #fff;
+  --ui-select-selected-text: var(--ui-text);
 
   --ui-panel-face: linear-gradient(180deg, #2f363d 0%, #242a30 100%);
   --ui-table-header: linear-gradient(
@@ -1081,6 +1082,7 @@ html[data-animations='off'] #root *::after {
   --ui-col-cost: color-mix(in srgb, var(--ui-warning) 9%, var(--ui-surface-muted));
   --ui-col-amount: color-mix(in srgb, var(--ui-info) 14%, var(--ui-surface));
   --ui-accent-strong: color-mix(in srgb, var(--appearance-accent) 78%, white);
+  --ui-on-accent: var(--ui-surface);
 }
 
 /* Shared panels/cards. */
@@ -1300,6 +1302,13 @@ html[data-animations='off'] #root .desktop-btn:active:not(:disabled) {
   box-shadow: var(--ui-card-shadow);
 }
 
+.platform-header-eyebrow { color: inherit; }
+
+:root[data-theme="dark"] .platform-header {
+  background: color-mix(in srgb, var(--ui-accent) 22%, var(--ui-surface)) !important;
+  color: var(--ui-text) !important;
+}
+
 .platform-header .text-amber-400 {
   color: color-mix(in srgb, var(--ui-accent) 34%, #ffd166) !important;
 }
@@ -1358,7 +1367,7 @@ html[data-animations='off'] #root .desktop-btn:active:not(:disabled) {
 
 .platform-nav-item.bg-slate-950 {
   background: var(--ui-accent) !important;
-  color: white !important;
+  color: var(--ui-on-accent) !important;
 }
 
 .platform-access-toggle {
@@ -1465,8 +1474,8 @@ html #root :where(.report-list button, .quick-command):hover:not(:disabled) {
 
 html #root .report-list button.is-active {
   border-color: var(--ui-accent);
-  background: var(--ui-accent);
-  color: white;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-strong);
 }
 
 html[data-density='compact'] #root :where(.form-group-body, .desktop-panel-body) {
@@ -1761,7 +1770,7 @@ html[data-animations='off'] #root :where(
 .platform-auth-card button[type='submit'] {
   border-radius: var(--control-radius) !important;
   background: var(--ui-accent) !important;
-  color: #fff !important;
+  color: var(--ui-on-accent) !important;
   box-shadow: var(--ui-control-shadow) !important;
 }
 
@@ -1816,6 +1825,7 @@ html[data-animations='off'] #root :where(
 }
 
 .platform-main :where(
+  .text-slate-700,
   .text-slate-800,
   .text-slate-900,
   .text-slate-950
@@ -1852,6 +1862,17 @@ html[data-animations='off'] #root :where(
   background-color: var(--ui-warning) !important;
   color: #fff !important;
 }
+
+/* Dark-mode semantic/accent fills are light. Use the dark surface as ink
+   instead of forcing white text onto a light green, red, amber or blue fill. */
+:root[data-theme='dark'] .platform-main :where(.bg-red-700, .bg-emerald-700, .bg-amber-500) {
+  color: var(--ui-surface) !important;
+}
+:root[data-theme='dark'] .platform-main :where(.bg-slate-800, .bg-slate-900, .bg-slate-950).text-white {
+  background-color: color-mix(in srgb, var(--ui-accent) 32%, var(--ui-surface)) !important;
+  color: var(--ui-text) !important;
+}
+
 
 .platform-main :where(
   input:not([type='checkbox']):not([type='radio']),
@@ -1965,7 +1986,7 @@ html[data-animations='off'] :where(.platform-auth-page, .platform-main) * {
 .auth-card button[type='submit'] {
   border-color: var(--ui-accent-strong) !important;
   background: var(--ui-accent) !important;
-  color: #fff !important;
+  color: var(--ui-on-accent) !important;
 }
 
 .auth-card button[type='button']:not(.appearance-menu-trigger) {
@@ -2019,7 +2040,7 @@ html #root .ribbon-menu button {
 
 html #root .ribbon-menu button:hover:not(:disabled) {
   background: var(--ui-accent);
-  color: #fff;
+  color: var(--ui-on-accent);
 }
 
 html #root .ribbon-menu button:disabled {

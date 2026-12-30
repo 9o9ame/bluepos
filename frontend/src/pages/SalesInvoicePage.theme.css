@@ -2099,7 +2099,7 @@
 .sales-reference-subtab.is-active {
   border-color: var(--ui-accent) !important;
   background: var(--ui-accent) !important;
-  color: #fff !important;
+  color: var(--ui-on-accent) !important;
 }
 
 .sales-reference-screen :where(input, select, textarea) {
@@ -2293,7 +2293,7 @@ html[data-animations='off'] .sales-reference-screen * {
 .sales-reference-screen .sales-pos-product-grid-row:hover,
 .sales-reference-screen .sales-pos-product-grid-row:focus-visible {
   background: var(--ui-accent) !important;
-  color: #fff !important;
+  color: var(--ui-on-accent) !important;
 }
 
 :root[data-theme='dark'] .sales-reference-screen .sales-pos-customer-grid-row:hover,

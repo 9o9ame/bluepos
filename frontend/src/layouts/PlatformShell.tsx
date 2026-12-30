@@ -43,13 +43,13 @@ export function PlatformShell() {
     <div className="platform-shell flex h-screen flex-col bg-[var(--ui-bg)] text-[var(--ui-text)]">
       <header className="platform-header flex items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-accent-strong)] px-4 py-2 text-white">
         <div>
-          <div className="text-[10px] font-black tracking-[0.2em] text-[var(--ui-accent)]">PLATFORM ADMINISTRATION</div>
+          <div className="platform-header-eyebrow text-[10px] font-black tracking-[0.2em]">PLATFORM ADMINISTRATION</div>
           <div className="text-sm font-semibold">BluePOS Super Admin</div>
         </div>
         <div
           className="platform-account-dropdown relative text-[12px]"
-          onMouseEnter={() => setMenuOpen(true)}
-          onMouseLeave={() => setMenuOpen(false)}
+          onMouseEnter={() => { if (window.matchMedia('(hover: hover)').matches) setMenuOpen(true) }}
+          onMouseLeave={() => { if (window.matchMedia('(hover: hover)').matches) setMenuOpen(false) }}
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false)
           }}
@@ -146,8 +146,8 @@ export function PlatformShell() {
               ))}
               {canAccess && (sidebarSearch === '' || 'platform access'.includes(sidebarSearch.toLowerCase()) ||
                 ACCESS.some(item => item.label.toLowerCase().includes(sidebarSearch.toLowerCase()))) ? (
-                <div className="platform-sidebar-group" onMouseEnter={() => setAccessOpen(true)} onMouseLeave={() => setAccessOpen(false)}
-                  onFocusCapture={() => setAccessOpen(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setAccessOpen(false) }}>
+                <div className="platform-sidebar-group" onMouseEnter={() => { if (window.matchMedia('(hover: hover)').matches) setAccessOpen(true) }} onMouseLeave={() => { if (window.matchMedia('(hover: hover)').matches) setAccessOpen(false) }}
+                  onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setAccessOpen(false) }}>
                   <button type="button" className="platform-sidebar-group-trigger" onClick={() => setAccessOpen(value => !value)}
                     aria-expanded={accessOpen} title="Platform Access">
                     <LockKeyhole size={16} aria-hidden="true" />
@@ -189,7 +189,7 @@ export function PlatformShell() {
 
 type SidebarIcon = typeof LayoutDashboard
 
-function NavItem({ to, label, end, indent, icon: Icon, collapsed, tabIndex }: {
+function NavItem({ to, label, end, indent, icon: Icon, tabIndex }: {
   to: string
   label: string
   end?: boolean
@@ -199,7 +199,7 @@ function NavItem({ to, label, end, indent, icon: Icon, collapsed, tabIndex }: {
   tabIndex?: number
 }) {
   return (
-    <NavLink to={to} end={end} title={collapsed ? label : undefined} tabIndex={tabIndex}
+    <NavLink to={to} end={end} aria-label={label} title={label} tabIndex={tabIndex}
       className={({ isActive }) => `platform-sidebar-link${isActive ? ' is-active' : ''}${indent ? ' is-indent' : ''}`}>
       <Icon size={16} aria-hidden="true" />
       <span className="platform-sidebar-item-label">{label}</span>

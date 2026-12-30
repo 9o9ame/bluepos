@@ -19,7 +19,7 @@ html .ui-date-days button { display: grid; place-items: center; min-width: 0; mi
 html .ui-date-days button.is-outside { color: var(--ui-text-muted); opacity: .55; }
 html .ui-date-days button.is-between { background: var(--ui-accent-soft); border-radius: 0; }
 html .ui-date-days button:not(:disabled):hover { background: var(--ui-accent-soft); }
-html .ui-date-days button[aria-selected='true'] { background: var(--ui-accent); color: var(--ui-select-selected-text); }
+html .ui-date-days button[aria-selected='true'] { background: var(--ui-accent); color: var(--ui-on-accent); }
 html .ui-date-days button[aria-current='date'] { box-shadow: inset 0 0 0 1px var(--ui-accent); }
 html .ui-date-days button:focus-visible { outline: none; box-shadow: var(--ui-focus-shadow); }
 html .ui-date-days button:disabled { opacity: .25; cursor: not-allowed; }

@@ -145,7 +145,7 @@ export function AttendanceMachinePage(){
         {key:'direction',header:'Attendance',render:e=>e.direction==='in'?'IN':e.direction==='out'?'OUT':'Unknown'},
         {key:'received',header:'Received time',render:e=>when(e.received_at,events.data?.meta.timezone)},
       ]}/>
-      <div className="flex items-center gap-2 text-[12px]">{events.data.meta.total} events · {events.data.meta.timezone}
+      <div className="flex flex-wrap items-center gap-2 text-[12px]">{events.data.meta.total} events · {events.data.meta.timezone}
         <UiButton disabled={page<=1} onClick={()=>setPage(v=>v-1)}>Previous</UiButton>
         <UiButton disabled={page>=events.data.meta.last_page} onClick={()=>setPage(v=>v+1)}>Next</UiButton>
       </div>
@@ -170,9 +170,9 @@ export function AttendanceMachinePage(){
       <div className="space-y-2 text-[12px]">
         <label>Search eligible employees <input className="desktop-input" value={staffSearch} onChange={e=>setStaffSearch(e.target.value)}/></label>
         <UiButton variant="info" onClick={()=>setMappings(old=>[...old,{employee_device_id:'',membership_ulid:''}])}>Add Mapping</UiButton>
-        {mappings.map((m,i)=><div key={i} className="flex items-end gap-2">
+        {mappings.map((m,i)=><div key={i} className="flex flex-wrap items-end gap-2">
           <label>Device ID <input className="desktop-input" value={m.employee_device_id} onChange={e=>setMappings(old=>old.map((r,j)=>j===i?{...r,employee_device_id:e.target.value}:r))}/></label>
-          <label className="flex-1">Employee <UiSelect value={m.membership_ulid} searchable options={[{value:'',label:'Select employee'},...(staff.data?.data??[]).map(p=>({value:p.ulid,label:p.name+' ('+p.username+')'})),...(m.membership_ulid&&!(staff.data?.data??[]).some(p=>p.ulid===m.membership_ulid)?[{value:m.membership_ulid,label:'Existing selection'}]:[])]}
+          <label className="flex-1 min-w-0 basis-40">Employee <UiSelect value={m.membership_ulid} searchable options={[{value:'',label:'Select employee'},...(staff.data?.data??[]).map(p=>({value:p.ulid,label:p.name+' ('+p.username+')'})),...(m.membership_ulid&&!(staff.data?.data??[]).some(p=>p.ulid===m.membership_ulid)?[{value:m.membership_ulid,label:'Existing selection'}]:[])]}
             onChange={v=>setMappings(old=>old.map((r,j)=>j===i?{...r,membership_ulid:v}:r))}/></label>
           <UiButton variant="danger" onClick={()=>setMappings(old=>old.filter((_,j)=>i!==j))}>Remove</UiButton>
         </div>)}

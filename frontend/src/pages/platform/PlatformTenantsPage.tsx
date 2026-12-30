@@ -98,7 +98,7 @@ export function PlatformTenantsPage() {
     <section className="space-y-4">
       <h1 className="text-lg font-semibold">Tenants</h1>
       {error ? <p className="text-[12px] text-red-700">{error}</p> : null}
-      <form className="grid grid-cols-4 gap-2 rounded border border-slate-300 bg-white p-3 text-[12px]" onSubmit={onCreate}>
+      <form className="grid grid-cols-1 gap-2 rounded sm:grid-cols-2 lg:grid-cols-4 border border-slate-300 bg-white p-3 text-[12px]" onSubmit={onCreate}>
         {(
           [
             ['tenant_name', 'Business name'],
@@ -172,79 +172,81 @@ export function PlatformTenantsPage() {
           </button>
         </div>
       </form>
-      <table className="w-full border border-slate-300 bg-white text-left text-[12px]">
-        <thead className="bg-slate-50 text-slate-500">
-          <tr>
-            <th className="p-2">Code</th>
-            <th>Business</th>
-            <th>Admin Username</th>
-            <th>Plan</th>
-            <th>Tenant Status</th>
-            <th>Subscription Status</th>
-            <th>Users</th>
-            <th>Branches</th>
-            <th>Devices</th>
-            <th>Pending Devices</th>
-            <th>Created</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {tenants.map((tenant) => (
-            <tr key={tenant.ulid} className="border-t border-slate-200">
-              <td className="p-2">
-                <Link className="font-semibold" to={`/platform/tenants/${tenant.ulid}`}>
-                  {tenant.code}
-                </Link>
-              </td>
-              <td>{tenant.name}</td>
-              <td className="font-mono">{tenant.admin_username ?? '—'}</td>
-              <td>{tenant.plan?.name ?? tenant.plan?.code ?? '—'}</td>
-              <td>{tenant.status}</td>
-              <td>{tenant.subscription?.status ?? '—'}</td>
-              <td>{tenant.users_count ?? '—'}</td>
-              <td>{tenant.branches_count ?? '—'}</td>
-              <td>
-                <Link className="underline text-[var(--ui-accent)]" to={`/platform/tenants/${tenant.ulid}?tab=Devices`}>
-                  {tenant.devices_count ?? '—'}
-                </Link>
-              </td>
-              <td>
-                <Link className={tenant.pending_devices_count ? 'font-semibold underline text-[var(--ui-warning)]' : 'underline'} to={`/platform/tenants/${tenant.ulid}?tab=Devices`}>
-                  {tenant.pending_devices_count ?? 0}
-                </Link>
-              </td>
-              <td>{tenant.created_at ? tenant.created_at.slice(0, 10) : '—'}</td>
-              <td className="space-x-2 whitespace-nowrap p-1">
-                <Link className="underline" to={`/platform/tenants/${tenant.ulid}?tab=Devices`}>Devices / Approvals</Link>
-                <Link className="underline" to={`/platform/tenants/${tenant.ulid}?tab=Login%20Activity`}>Login Activity</Link>
-                {canImport ? <button type="button" className="underline" onClick={() => setImporting(tenant)}>Import Data</button> : null}
-                {canEdit ? (
-                  <button type="button" className="underline" onClick={() => setEditing(tenant)}>
-                    Edit
-                  </button>
-                ) : null}
-                {canDelete && tenant.status !== 'cancelled' ? (
-                  <button
-                    type="button"
-                    className="underline text-red-700"
-                    onClick={() => {
-                      void (async () => {
-                        if (!(await askConfirm(`Cancel tenant ${tenant.code}? Mart users will be signed out. Posted history is kept.`))) {
-                          return
-                        }
-                        void run(() => withRecentMfa(() => deletePlatformTenant(tenant.ulid, 'Deleted from tenant list')))
-                      })()
-                    }}
-                  >
-                    Delete
-                  </button>
-                ) : null}
-              </td>
+      <div className="platform-table-scroll">
+        <table className="w-full border border-slate-300 bg-white text-left text-[12px]">
+          <thead className="bg-slate-50 text-slate-500">
+            <tr>
+              <th className="p-2">Code</th>
+              <th>Business</th>
+              <th>Admin Username</th>
+              <th>Plan</th>
+              <th>Tenant Status</th>
+              <th>Subscription Status</th>
+              <th>Users</th>
+              <th>Branches</th>
+              <th>Devices</th>
+              <th>Pending Devices</th>
+              <th>Created</th>
+              <th>Actions</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {tenants.map((tenant) => (
+              <tr key={tenant.ulid} className="border-t border-slate-200">
+                <td className="p-2">
+                  <Link className="font-semibold" to={`/platform/tenants/${tenant.ulid}`}>
+                    {tenant.code}
+                  </Link>
+                </td>
+                <td>{tenant.name}</td>
+                <td className="font-mono">{tenant.admin_username ?? '—'}</td>
+                <td>{tenant.plan?.name ?? tenant.plan?.code ?? '—'}</td>
+                <td>{tenant.status}</td>
+                <td>{tenant.subscription?.status ?? '—'}</td>
+                <td>{tenant.users_count ?? '—'}</td>
+                <td>{tenant.branches_count ?? '—'}</td>
+                <td>
+                  <Link className="underline text-[var(--ui-accent)]" to={`/platform/tenants/${tenant.ulid}?tab=Devices`}>
+                    {tenant.devices_count ?? '—'}
+                  </Link>
+                </td>
+                <td>
+                  <Link className={tenant.pending_devices_count ? 'font-semibold underline text-[var(--ui-warning)]' : 'underline'} to={`/platform/tenants/${tenant.ulid}?tab=Devices`}>
+                    {tenant.pending_devices_count ?? 0}
+                  </Link>
+                </td>
+                <td>{tenant.created_at ? tenant.created_at.slice(0, 10) : '—'}</td>
+                <td className="space-x-2 whitespace-nowrap p-1">
+                  <Link className="underline" to={`/platform/tenants/${tenant.ulid}?tab=Devices`}>Devices / Approvals</Link>
+                  <Link className="underline" to={`/platform/tenants/${tenant.ulid}?tab=Login%20Activity`}>Login Activity</Link>
+                  {canImport ? <button type="button" className="underline" onClick={() => setImporting(tenant)}>Import Data</button> : null}
+                  {canEdit ? (
+                    <button type="button" className="underline" onClick={() => setEditing(tenant)}>
+                      Edit
+                    </button>
+                  ) : null}
+                  {canDelete && tenant.status !== 'cancelled' ? (
+                    <button
+                      type="button"
+                      className="underline text-red-700"
+                      onClick={() => {
+                        void (async () => {
+                          if (!(await askConfirm(`Cancel tenant ${tenant.code}? Mart users will be signed out. Posted history is kept.`))) {
+                            return
+                          }
+                          void run(() => withRecentMfa(() => deletePlatformTenant(tenant.ulid, 'Deleted from tenant list')))
+                        })()
+                      }}
+                    >
+                      Delete
+                    </button>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {editing ? (
         <TenantEditModal
           tenant={editing}
