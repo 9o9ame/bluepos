@@ -18,7 +18,7 @@ Owner decision (2026-12-30): use BlueMarketing as a **functional reference only*
 - Private-LAN connectivity through an outbound local gateway, not a cloud server probing internal IPs. Supported Hikvision models use the documented ISAPI event read flow; real device/firmware, network, connection test, event direction and physical scan must be accepted before marking hardware complete. Cloud push is a later separately validated adapter. Do not guess IN/OUT or calculate payroll from unverified event times.
 
 ## Acceptance
-This first slice establishes encrypted platform configuration, provider model-list verification, plan/tenant entitlements, per-user permissions and BluePOS-native platform screen. Tenant attendance configuration/ingestion/physical-device acceptance and specific runtime messaging/AI/realtime workflows remain follow-up implementation milestones. No production deployment. No actual external provider calls were performed in development.
+This first slice establishes encrypted platform configuration, provider model-list verification, plan/tenant entitlements, per-user permissions and BluePOS-native platform screen. See [Attendance Machine and local gateway](BLUEPOS_ATTENDANCE_MACHINE.md) for the subsequent device configuration/ingestion slice. Physical-device acceptance, cloud-push provider and specific runtime messaging/AI/realtime workflows remain follow-up milestones. No production deployment. No actual external provider calls were performed in development.
 
 Local update:
 ```powershell

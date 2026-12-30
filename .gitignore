@@ -65,3 +65,8 @@ coverage/
 .cache/
 tmp/
 temp/
+
+# Never track private attendance gateway credentials/cursors.
+/tools/attendance-gateway/*.json
+/tools/attendance-gateway/*.lock
+/tools/attendance-gateway/*.tmp

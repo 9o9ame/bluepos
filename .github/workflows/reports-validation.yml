@@ -7,6 +7,9 @@ on:
       - 'backend/app/Http/Controllers/Api/Reports/**'
       - 'backend/app/Accounting/**'
       - 'backend/app/Platform/**'
+      - 'backend/app/Attendance/**'
+      - 'backend/tests/Feature/AttendanceMachineTest.php'
+      - 'tools/attendance-gateway/**'
       - 'backend/app/Http/Controllers/Platform/PlatformServiceIntegrationController.php'
       - 'backend/tests/Feature/PlatformServiceIntegrationTest.php'
       - 'backend/routes/platform.php'
@@ -97,7 +100,12 @@ jobs:
             tests/Feature/DailyActivitySummaryReportTest.php \
             tests/Feature/TrialBalanceReportTest.php \
             tests/Feature/ReportHeadingTest.php \
-            tests/Feature/PlatformServiceIntegrationTest.php
+            tests/Feature/PlatformServiceIntegrationTest.php \
+            tests/Feature/AttendanceMachineTest.php
+      - name: Hikvision event normalization fixture
+        run: |
+          php ../tools/attendance-gateway/test-fixture.php
+          python3 ../tools/attendance-gateway/test-loopback.py
 
   reports-frontend:
     runs-on: ubuntu-latest
