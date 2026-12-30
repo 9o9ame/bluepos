@@ -66,6 +66,8 @@ use App\Http\Controllers\Api\SubcategoryController;
 use App\Http\Controllers\Api\SupplierController;
 use App\Http\Controllers\Api\TenantEntitlementController;
 use App\Http\Controllers\Api\TenantServiceIntegrationController;
+use App\Http\Controllers\Api\AttendanceDeviceController;
+use App\Http\Controllers\Api\AttendanceGatewayController;
 use App\Http\Controllers\Api\TenantRealtimeController;
 use App\Http\Controllers\Api\UnitController;
 use App\Http\Controllers\Api\WarehouseController;
@@ -96,6 +98,11 @@ Route::prefix('auth')->group(function () {
         Route::post('/change-password', [AuthController::class, 'changePassword']);
     });
 });
+
+// Separate device-scoped gateway authentication; no POS terminal credentials.
+Route::post('/attendance-cloud/{deviceUlid}/{token}', [AttendanceGatewayController::class, 'cloud'])->middleware('throttle:120,1')->where('token', '[a-f0-9]{64}');
+Route::post('/attendance-gateway/{deviceUlid}/heartbeat', [AttendanceGatewayController::class, 'heartbeat'])->middleware('throttle:120,1');
+Route::post('/attendance-gateway/{deviceUlid}/events', [AttendanceGatewayController::class, 'ingest'])->middleware('throttle:120,1');
 
 Route::post('/devices/enrollment', [DeviceController::class, 'enroll'])->middleware('throttle:devices');
 
@@ -164,6 +171,18 @@ Route::middleware(['auth:sanctum', 'tenant', 'throttle:auth'])->group(function (
     Route::post('/report-headings/{reportHeadingUlid}/copy-to-others', [ReportHeadingController::class, 'copyToOthers']);
     Route::get('/settings/entitlements', [TenantEntitlementController::class, 'show']);
     Route::get('/settings/service-integrations', [TenantServiceIntegrationController::class, 'index']);
+    Route::middleware('entitled:attendance_machine')->prefix('attendance')->group(function () {
+        Route::get('/devices', [AttendanceDeviceController::class, 'index']);
+        Route::post('/devices', [AttendanceDeviceController::class, 'store']);
+        Route::patch('/devices/{deviceUlid}', [AttendanceDeviceController::class, 'update']);
+        Route::post('/devices/{deviceUlid}/pair', [AttendanceDeviceController::class, 'pair']);
+        Route::post('/devices/{deviceUlid}/cloud-pair', [AttendanceDeviceController::class, 'cloudPair']);
+        Route::post('/devices/{deviceUlid}/cloud-unpair', [AttendanceDeviceController::class, 'cloudUnpair']);
+        Route::post('/devices/{deviceUlid}/unpair', [AttendanceDeviceController::class, 'unpair']);
+        Route::put('/devices/{deviceUlid}/mappings', [AttendanceDeviceController::class, 'map']);
+        Route::get('/employees', [AttendanceDeviceController::class, 'employees']);
+        Route::get('/events', [AttendanceDeviceController::class, 'events']);
+    });
     Route::get('/settings/realtime', [TenantRealtimeController::class, 'show']);
     Route::post('/settings/realtime/auth', [TenantRealtimeController::class, 'authorizePrivateChannel']);
     Route::get('/cash-sessions/current', [CashierShiftController::class, 'current']);

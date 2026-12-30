@@ -18,17 +18,18 @@ Owner decision (2026-12-30): use BlueMarketing as a **functional reference only*
 - Super Admin allows Attendance Machine through subscription plan or tenant override. Tenant roles grant view/manage. Hide navigation and enforce API checks, including device/gateway ingestion, when entitlement disabled. Platform users never manage tenant biometric credentials or POS terminal approvals as a side effect.
 - Tenant Settings → Attendance Machine: tenant/branch-owned machine records with encrypted settings/one-time gateway pairing credentials, device status, employee ID mapping to existing memberships, and immutable attendance logs. Keep authentication devices distinct from attendance hardware. No biometric templates, face images or fingerprint samples in ERP.
 - Prefer two tables (device config with small branch-scoped mapping JSON; normalized immutable attendance event rows with tenant/branch/membership foreign keys and unique device-event reference). Validate active membership and branch on mapping, lock config edits, deduplicate server-side, preserve historical mappings on recorded events, report unknown device IDs separately.
-- Private-LAN connectivity through an outbound local gateway, not a cloud server probing internal IPs. Supported Hikvision models use the documented ISAPI event read flow; real device/firmware, network, connection test, event direction and physical scan must be accepted before marking hardware complete. Cloud push is a later separately validated adapter. Do not guess IN/OUT or calculate payroll from unverified event times.
+- Private-LAN connectivity through an outbound local gateway, not a cloud server probing internal IPs. Supported Hikvision models use the documented ISAPI event read flow; real device/firmware, network, connection test, event direction and physical scan must be accepted before marking hardware complete. Cloud push is an opt-in HTTPS adapter with revocable device-scoped path token; ingress log redaction and actual firmware acceptance required. Do not guess IN/OUT or calculate payroll from unverified event times.
 
 ## Acceptance
-Platform configuration, provider verification, per-tenant sender binding, permission/plan quotas, database-backed Pusher inbox delivery and server operation adapters are implemented. Physical provider credentials must be configured/tested by the Super Admin; reCAPTCHA requires their manual browser interaction. Business-module actions (e.g. explicit ledger sharing or a full AI assistant) use the adapters but are separate feature workflows. Attendance implementation is maintained on its own branch until acceptance. No production deployment or actual external provider calls in developer tests.
+Platform configuration, provider verification, per-tenant sender binding, permission/plan quotas, database-backed Pusher inbox delivery and server operation adapters are implemented. Physical provider credentials must be configured/tested by the Super Admin; reCAPTCHA requires their manual browser interaction. Business-module actions (e.g. explicit ledger sharing or a full AI assistant) use the adapters but are separate feature workflows. [Attendance Machine implementation and gateway guide](BLUEPOS_ATTENDANCE_MACHINE.md) includes local Digest polling and opt-in HTTPS direct cloud push. Physical device/firmware acceptance remains pending. No production deployment or actual external provider calls in developer tests.
 
 Local update:
 ```powershell
 cd C:\laragon\www\bluepos
+if (git status --porcelain) { throw 'Local changes found' }
 git fetch origin
-git switch feature/platform-service-integrations
-git pull --ff-only origin feature/platform-service-integrations
+git switch main
+git pull --ff-only origin main
 cd C:\laragon\www\bluepos\backend
 php artisan bluepos:migrate-safe
 cd C:\laragon\www\bluepos\frontend

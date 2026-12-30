@@ -70,7 +70,7 @@ final class FeatureCatalogue
             ['service_realtime', 'Realtime', 'integrations', 'Platform configured; adapter activation required.'],
             ['service_whatsapp', 'WhatsApp Business', 'integrations', 'Requires separate tenant sender setup.'],
             ['service_captcha', 'Google reCAPTCHA', 'integrations', 'Platform configured; adapter activation required.'],
-            ['attendance_machine', 'Attendance machine', 'attendance', 'Tenant-owned devices and employee mapping; upcoming device module.'],
+            ['attendance_machine', 'Attendance machine', 'attendance', 'Tenant-owned devices, employee mapping and verified attendance event ingestion.'],
         ];
     }
 

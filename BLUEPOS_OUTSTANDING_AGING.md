@@ -19,9 +19,10 @@ Dedicated PostgreSQL 17 test: 2 passed / 67 assertions (actual customer and supp
 Local Windows checkout (after verified remote push):
 ```powershell
 cd C:\laragon\www\bluepos
+if (git status --porcelain) { throw 'Local changes found' }
 git fetch origin
-git switch feature/outstanding-aging
-git pull --ff-only origin feature/outstanding-aging
+git switch main
+git pull --ff-only origin main
 cd C:\laragon\www\bluepos\backend
 php artisan bluepos:migrate-safe
 php artisan bluepos:migrate-safe --env=testing
@@ -31,4 +32,4 @@ npm run ui:check
 npm run typecheck
 npm run build
 ```
-Only use the migration command on local `bluepos_dev` / `bluepos_test`. Do not use migrate:fresh/reset, production credentials, or historical backfill. The report-work branch is separate from RR-4.
+Only use the migration command on local `bluepos_dev` / `bluepos_test`. Do not use migrate:fresh/reset, production credentials, or historical backfill. RR-4 and RR-6 were merged into main on December 30; local main supports both report changes.
