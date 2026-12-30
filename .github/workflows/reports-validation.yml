@@ -82,6 +82,8 @@ jobs:
           cp .env.example .env
           php artisan key:generate --force
           php artisan migrate --env=testing --force
+      - name: Attendance setup and sync regression
+        run: php artisan test tests/Feature/AttendanceMachineTest.php
       - name: Focused reports regression on bluepos_test
         run: |
           php artisan test \

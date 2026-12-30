@@ -36,6 +36,7 @@ final class LocalAttendanceSync
             ->connectTimeout(3)->timeout(5)->withoutRedirecting()->withOptions(['progress'=>static function ($total,$downloaded) {
                 if ($total > 2097152 || $downloaded > 2097152) throw new \RuntimeException('Attendance response size exceeded.');
             }]);
+        $stage = 'device connection';
         try {
             $response = $http->get($endpoint.'/ISAPI/System/deviceInfo')->throw();
             $node = $response->json(); $node = $node['DeviceInfo'] ?? $node;
@@ -49,13 +50,17 @@ final class LocalAttendanceSync
             if(($device->reported_serial && !hash_equals($device->reported_serial,$serial))||($device->cloud_serial && !hash_equals($device->cloud_serial,$serial))) throw new \RuntimeException('Device identity changed.');
             $events=[]; $end=null;
             if ($sync) {
+                $stage = 'event setup';
                 $cursor = $device->local_sync_cursor_at?->getTimestamp() ?? time()-3600;
                 $end=min(time(),$cursor+3600); $start=$cursor-120; $offset=0; $complete=false; $search=bin2hex(random_bytes(12));
                 require_once dirname(base_path()).'/tools/attendance-gateway/HikvisionEvent.php';
                 for($i=0;$i<10;$i++){
+                    $stage = 'event request';
                     $json=$http->asJson()->post($endpoint.'/ISAPI/AccessControl/AcsEvent?format=json',['AcsEventCond'=>['searchID'=>$search,'searchResultPosition'=>$offset,'maxResults'=>30,'major'=>5,'minor'=>0,'startTime'=>gmdate('Y-m-d\\TH:i:s+00:00',$start),'endTime'=>gmdate('Y-m-d\\TH:i:s+00:00',$end)]])->throw()->json();
+                    $stage = 'event response';
                     $data=$json['AcsEvent']??null; $state=$data['responseStatusStrg']??null; $records=$data['InfoList']??[];
                     if(!is_array($data)||!in_array($state,['OK','MORE','NO MATCH'],true)||!is_array($records)||!array_is_list($records)||($state==='NO MATCH'&&count($records)))throw new \RuntimeException('Invalid event page.');
+                    $stage = 'event normalization';
                     foreach($records as $row){if(!is_array($row))throw new \RuntimeException('Invalid event record.');$event=blueposHikvisionEvent($row,$serial);if($event){if(isset($events[$event['event_key']])&&$events[$event['event_key']]!==$event)throw new \RuntimeException('Conflicting event.');$events[$event['event_key']]=$event;}}
                     $offset+=count($records);
                     if($state!=='MORE'){if(is_numeric($data['totalMatches']??null)&&$offset<(int)$data['totalMatches'])throw new \RuntimeException('Incomplete event page.');$complete=true;break;}
@@ -65,7 +70,7 @@ final class LocalAttendanceSync
             }
         } catch (\Throwable) {
             // Never expose machine error payloads, addresses in exception messages or credentials.
-            throw new ApiException('ATTENDANCE_LOCAL_SYNC_FAILED','Machine connection or attendance read failed. Check device IP, port, credentials, ISAPI and clock. No sync cursor was advanced.',422);
+            throw new ApiException('ATTENDANCE_LOCAL_SYNC_FAILED','Machine '.$stage.' failed. Check device IP, port, credentials, ISAPI and clock. No sync cursor was advanced.',422);
         }
         return DB::transaction(function()use($device,$snapshot,$serial,$model,$sync,$events,$end){
             $row=AttendanceDevice::query()->where('tenant_id',$device->tenant_id)->where('branch_id',$device->branch_id)->whereKey($device->id)->lockForUpdate()->firstOrFail();

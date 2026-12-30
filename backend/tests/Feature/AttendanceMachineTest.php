@@ -150,7 +150,9 @@ final class AttendanceMachineTest extends TestCase
             'http://192.168.1.77*/ISAPI/AccessControl/AcsEvent*'=>\Illuminate\Support\Facades\Http::response(['AcsEvent'=>['responseStatusStrg'=>'OK','totalMatches'=>1,'InfoList'=>[['major'=>5,'minor'=>75,'serialNo'=>12,'employeeNoString'=>'001001','time'=>now()->subMinute()->toIso8601String(),'attendanceStatus'=>'checkIn']]]]),
         ]);
         $this->postJson($base.'/test-connection')->assertOk()->assertJsonPath('serial','UI-SERIAL');
-        $this->postJson($base.'/sync-local')->assertOk()->assertJsonPath('inserted',1);
+        $sync=$this->postJson($base.'/sync-local');
+        $this->assertSame(200,$sync->status(),json_encode($sync->json('error')));
+        $sync->assertJsonPath('inserted',1);
         $this->postJson($base.'/sync-local')->assertOk()->assertJsonPath('duplicates',1);
         $this->assertSame($context->membership()->id,AttendanceEvent::query()->where('attendance_device_id',$row->id)->firstOrFail()->membership_id);
         $this->patchJson($base,array_replace($settings,['host'=>'192.168.1.78','username'=>'','password'=>'']))->assertUnprocessable();
