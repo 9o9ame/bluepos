@@ -171,6 +171,7 @@ Route::middleware(['auth:sanctum', 'tenant', 'throttle:auth'])->group(function (
     Route::get('/cash-position/day-close', [DailyCashPositionController::class, 'dayClose']);
     Route::get('/cash-position/{accountUlid}/book', [DailyCashPositionController::class, 'cashBook']);
     Route::get('/vouchers/accounts', [VoucherController::class, 'accounts']);
+    Route::get('/vouchers/allocation-suggestions', [VoucherController::class, 'allocationSuggestions']);
     Route::get('/vouchers/summary', [VoucherController::class, 'summary']);
     Route::get('/vouchers', [VoucherController::class, 'index']);
     Route::post('/vouchers', [VoucherController::class, 'store']);

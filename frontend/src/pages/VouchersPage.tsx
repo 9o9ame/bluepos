@@ -13,6 +13,7 @@ import {
   fetchVouchers,
   postVoucher,
   updateVoucher,
+  type InvoiceAllocation,
   type Voucher,
   type VoucherAccount,
   type VoucherInputLine,
@@ -26,6 +27,7 @@ import { PosDataGrid } from '../components/desktop/PosDataGrid'
 import { UiButton } from '../components/ui/UiButton'
 import { UiSelect } from '../components/ui/UiSelect'
 import { VoucherPrintModal, type VoucherPrintData } from '../components/vouchers/VoucherPrintModal'
+import { InvoiceAllocationModal } from '../components/vouchers/InvoiceAllocationModal'
 import { useCan } from '../features/auth/useCan'
 import { useWorkspace, useWorkspaceHandlers } from '../features/workspace/WorkspaceProvider'
 import './VouchersPage.css'
@@ -37,6 +39,8 @@ type EntryLine = {
   amount: string
   debit: string
   credit: string
+  allocations: InvoiceAllocation[]
+  allocationReviewed: boolean
 }
 
 function today(): string {
@@ -59,6 +63,7 @@ function newLine(): EntryLine {
     amount: '',
     debit: '',
     credit: '',
+    allocations: [], allocationReviewed: false,
   }
 }
 
@@ -117,6 +122,7 @@ export function VouchersPage() {
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID())
   const [error, setError] = useState<string | null>(null)
   const [printOpen, setPrintOpen] = useState(false)
+  const [allocationKey,setAllocationKey]=useState<string|null>(null)
 
   const [q, setQ] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
@@ -178,6 +184,10 @@ export function VouchersPage() {
     [cashAccounts],
   )
   const readOnly = document?.status === 'posted'
+  const allocationEligible = (line:EntryLine) => type==='receiving'
+    ? accountMap.get(line.account_ulid)?.party_type==='customer'
+    : type==='payment' && accountMap.get(line.account_ulid)?.party_type==='vendor'
+  const editingAllocation=lines.find(line=>line.key===allocationKey)
   const heading = voucherLabel(type)
   const isDebitCreditType = type === 'journal' || type === 'opening'
   const displayTime = document?.posted_at
@@ -280,6 +290,7 @@ export function VouchersPage() {
     setBookNumber('')
     setHeaderAccountUlid('')
     setLines([newLine()])
+    setAllocationKey(null)
     setIdempotencyKey(crypto.randomUUID())
     setError(null)
   }
@@ -307,6 +318,7 @@ export function VouchersPage() {
               : '',
         debit: line.debit,
         credit: line.credit,
+        allocations: line.allocations??[], allocationReviewed: (line.allocations?.length??0)>0,
       })),
     )
     setError(null)
@@ -325,6 +337,7 @@ export function VouchersPage() {
             account_ulid: line.account_ulid,
             narration: line.narration || null,
             amount: line.amount || '0',
+            allocations: line.allocations,
           },
     )
 
@@ -352,6 +365,11 @@ export function VouchersPage() {
 
   const postMutation = useMutation({
     mutationFn: async () => {
+      const unreviewed=lines.find(line=>allocationEligible(line)&&!line.allocationReviewed&&Number(line.amount)>0)
+      if(unreviewed) {
+        setAllocationKey(unreviewed.key)
+        throw new Error('Review FIFO allocation or choose Leave On Account before posting.')
+      }
       const saved = await saveMutation.mutateAsync()
       return postVoucher(saved.ulid)
     },
@@ -393,7 +411,12 @@ export function VouchersPage() {
   })
 
   function updateLine(key: string, patch: Partial<EntryLine>) {
-    setLines((current) => current.map((line) => (line.key === key ? { ...line, ...patch } : line)))
+    setLines((current) => current.map((line) => {
+      if(line.key!==key)return line
+      if(patch.account_ulid!==undefined && patch.account_ulid!==line.account_ulid) return {...line,...patch,allocations:[],allocationReviewed:false}
+      if(patch.amount!==undefined && patch.amount!==line.amount) return {...line,...patch,allocationReviewed:false}
+      return {...line,...patch}
+    }))
   }
 
   function focusLineCell(rowIndex: number, field: string) {
@@ -556,7 +579,7 @@ export function VouchersPage() {
               </label>
               <label className="voucher-date-field">
                 <span>Date</span>
-                <UiDatePicker className="desktop-input" type="date" value={entryDate} disabled={readOnly} onChange={(event) => setEntryDate(event.target.value)} />
+                <UiDatePicker className="desktop-input" type="date" value={entryDate} disabled={readOnly} onChange={(event) => {setEntryDate(event.target.value);setLines(old=>old.map(line=>({...line,allocationReviewed:false})))}} />
               </label>
               <label className="voucher-time-field">
                 <span>Time</span>
@@ -716,6 +739,10 @@ export function VouchersPage() {
                     )}
                     <td className="voucher-readonly-money">{money(lineClosing(line))}</td>
                     <td>
+                      {allocationEligible(line) && (!readOnly || line.allocations.length>0) && <UiButton variant="info"
+                        disabled={!readOnly && (!canCreate || !/^[0-9]+(?:\.[0-9]{1,4})?$/.test(line.amount) || Number(line.amount)<=0)}
+                        aria-label="Allocate invoice balance" label={line.allocations.length ? 'Allocated ('+line.allocations.length+')' : 'Allocate'}
+                        onClick={()=>{setError(null);setAllocationKey(line.key)}}/>}
                       <UiButton
                         variant="danger"
                         disabled={readOnly || lines.length <= 1}
@@ -828,6 +855,13 @@ export function VouchersPage() {
         onClose={() => setPrintOpen(false)}
         data={printData}
       />
+      {editingAllocation && (type==='receiving'||type==='payment') && <InvoiceAllocationModal
+        key={editingAllocation.key+entryDate+editingAllocation.amount}
+        accountUlid={editingAllocation.account_ulid}
+        accountName={accountMap.get(editingAllocation.account_ulid)?.name??'Party account'}
+        type={type} date={entryDate} amount={editingAllocation.amount} existing={editingAllocation.allocations}
+        readOnly={readOnly} onClose={()=>setAllocationKey(null)}
+        onApply={allocations=>{updateLine(editingAllocation.key,{allocations,allocationReviewed:true});setAllocationKey(null);setError(null)}}/>}
     </DesktopPanel>
   )
 }

@@ -16,6 +16,7 @@ use App\Models\JournalEntry;
 use App\Models\JournalLine;
 use App\Models\Sale;
 use App\Models\SalePayment;
+use App\Models\InvoiceVoucherAllocation;
 use App\Models\SaleReturn;
 use App\Security\AuditLogger;
 use App\Tenancy\TenantContext;
@@ -205,10 +206,7 @@ class CollectSalePaymentAction
      */
     public function outstandingAmount(Sale $sale): string
     {
-        $paid = (string) SalePayment::query()
-            ->where('tenant_id', (int) $sale->tenant_id)
-            ->where('sale_id', $sale->id)
-            ->sum('amount');
+        $paid = InvoiceVoucherAllocation::saleCheckoutPaid($sale);
 
         $returned = '0.0000';
         $returns = SaleReturn::query()

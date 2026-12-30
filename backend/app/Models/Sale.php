@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'document_number',
     'status',
     'sale_date',
+    'due_date',
     'price_type',
     'subtotal',
     'discount_amount',
@@ -46,6 +47,7 @@ class Sale extends Model
         return [
             'status' => SaleStatus::class,
             'sale_date' => 'date',
+            'due_date' => 'date',
             'price_type' => PriceType::class,
             'subtotal' => 'decimal:4',
             'discount_amount' => 'decimal:4',

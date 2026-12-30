@@ -72,6 +72,7 @@ export type Sale = {
   document_number: string
   status: string
   sale_date: string
+  due_date?: string | null
   price_type: 'retail' | 'wholesale' | null
   subtotal: string
   discount_amount: string
@@ -83,6 +84,7 @@ export type Sale = {
   returned_amount: string
   net_sale_total: string
   paid_amount: string
+  voucher_allocated_amount?: string
   balance_due: string
   customer_name: string | null
   customer_phone: string | null
@@ -231,6 +233,7 @@ export type SaleHoldPayload = {
   customer_ulid?: string | null
   salesman_ulid?: string | null
   payment_due?: boolean
+  due_date?: string | null
   initial_payment?: {
     amount: string
     method: SalePaymentMethod
@@ -258,6 +261,7 @@ export type AppliedSaleScheme = {
 }
 
 export type SalePayload = {
+  due_date?: string | null
   price_type?: SalePriceType
 
   items: Array<{

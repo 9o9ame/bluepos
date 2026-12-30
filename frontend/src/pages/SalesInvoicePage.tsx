@@ -173,6 +173,12 @@ export function SalesInvoicePage({
   const [amendingSale, setAmendingSale] = useState<Sale | null>(null)
 
   const [selectedCustomer, setSelectedCustomer] = useState<Party | null>(null)
+  const [dueDateOverride,setDueDateOverride]=useState('')
+  useEffect(()=>setDueDateOverride(''),[selectedCustomer?.ulid,saleDate])
+  const defaultDueDate=selectedCustomer && /^\d{4}-\d{2}-\d{2}$/.test(saleDate)
+    ? (()=>{const date=new Date(saleDate+'T00:00:00Z');date.setUTCDate(date.getUTCDate()+Math.max(0,selectedCustomer.credit_limit_days??0));return date.toISOString().slice(0,10)})()
+    : ''
+
   const [customerPickerOpen, setCustomerPickerOpen] = useState(false)
   const [customerSearch, setCustomerSearch] = useState('')
   const [customerPickerSearch, setCustomerPickerSearch] = useState('')
@@ -1022,6 +1028,7 @@ export function SalesInvoicePage({
           customer_phone: invoiceCustomerPhone.trim() || null,
           salesman_ulid: selectedSalesmanUlid,
           payment_due: paymentDue,
+          due_date: cart.customerUlid && dueDateOverride ? dueDateOverride : undefined,
           initial_payments:
             initialPayments.length > 0 ? initialPayments : undefined,
         },
@@ -3221,6 +3228,10 @@ export function SalesInvoicePage({
                 />
                 {' '}Payment Due
               </label>
+              {paymentDue && selectedCustomer && !amendingSale && <label>Due Date
+                <UiDatePicker type="date" value={dueDateOverride||defaultDueDate} min={saleDate}
+                  onChange={event=>setDueDateOverride(event.target.value)}/>
+              </label>}
 
               <label>
                 <input
@@ -3499,6 +3510,10 @@ export function SalesInvoicePage({
           }}
           bodyClassName="sales-payment-modal-body"
         >
+          {selectedCustomer && !amendingSale && <label>Invoice Due Date
+            <UiDatePicker type="date" value={dueDateOverride||defaultDueDate} min={saleDate}
+              onChange={event=>setDueDateOverride(event.target.value)}/>
+          </label>}
           <SaleFinalizePaymentPanel
             total={formatDecimal(cart.preview.grandTotal)}
             accounts={paymentAccountsQuery.data ?? []}
