@@ -1,3 +1,13 @@
+## 2026-12-30 — RR-4 posted sale and return revenue reconciled
+
+- Branch audit: `feature/reports` matched `main` at `60b0911`; the other five web feature branches were ancestors (zero unique commits). No redundant merge or main change.
+- On `feature/reports`, Sales & Stock Statement reports tax-exclusive posted sale value, return value, net sale value, and all-filter grand totals separate from signed historical inventory cost. Allocation covers discounts across all invoice lines, even with product filters; original posting uses document date and immutable amendment delta uses revision date, including price-only changes. Missing/mismatched/duplicate source movement yields unavailable, never guessed revenue. Only accounting-authorized users receive values.
+- Document Wise Stock retains signed quantities/costs and adds optional verified signed net sales impact per source-linked movement; price-only amendments belong to the Sales & Stock Statement. Purchase/other movements retain genuine historical inventory costs, not fabricated invoice values.
+- Verified on a fresh disposable PostgreSQL 17 `bluepos_test`: 33 tests / 494 assertions (Stock Activity, Product Daily, Remaining Reports Authorization, Next Reports, sale and sale-return amendment suites). Frontend UI check, TypeScript, and Vite build PASS. No migrations, persistent data changes, production deployment or merge. Browser/PDF reference acceptance remains pending.
+- Next: RR-6 invoice-level due/settlement allocations and aging. Do not infer historical customer due dates or assume allocation for general party vouchers without explicit business rules/source evidence.
+
+---
+
 ## 2026-11-06 — Import duplicate-name skip protection (validation pending)
 
 - On `feature/administration`, updated `ProductsImporter` to skip creation when the tenant already has a product with the same trimmed/case-insensitive name, even if the source CODE differs; no new price or opening stock posting for that row.

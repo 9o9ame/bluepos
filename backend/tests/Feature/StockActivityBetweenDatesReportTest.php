@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\StockMovementType;
 use App\Models\Product;
 use App\Models\StockMovement;
+use App\Models\StockBalance;
 use App\Models\Warehouse;
 use App\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -161,6 +162,113 @@ final class StockActivityBetweenDatesReportTest extends TestCase
         $this->signInOwner('stock-activity-foreign')->assertOk();
         $this->getJson('/api/reports/products/stock-activity?from_date=2026-10-01&to_date=2026-10-31&q=Secret%20Activity')
             ->assertOk()->assertJsonPath('meta.total', 0);
+    }
+
+    public function test_sales_stock_uses_posted_revenue_discounts_returns_and_revision_date_deltas(): void
+    {
+        $this->signInOwner('stock-activity-revenue')->assertOk();
+        $context = app(TenantContext::class);
+        $today = now()->toDateString();
+        $yesterday = now()->subDay()->toDateString();
+        $alpha = $this->pricedProduct('Reconciled Alpha', '100.0000');
+        $beta = $this->pricedProduct('Reconciled Beta', '50.0000');
+        foreach ([$alpha, $beta] as $product) {
+            StockBalance::query()->updateOrCreate([
+                'tenant_id' => $context->tenantId(), 'warehouse_id' => $context->warehouseId(), 'product_id' => $product->id,
+            ], ['branch_id' => $context->branchId(), 'quantity' => '20.000000', 'average_cost' => '20.0000', 'stock_value' => '400.0000']);
+            $this->movement($product, $context->warehouseId(), now()->subDays(2)->toDateString().' 08:00:00', '20.000000', StockMovementType::OpeningBalance);
+        }
+        $sale = $this->postJson('/api/sales', [
+            'sale_date' => $yesterday, 'invoice_discount_amount' => '25.0000',
+            'items' => [
+                ['product_ulid' => $alpha->ulid, 'quantity' => '2'],
+                ['product_ulid' => $beta->ulid, 'quantity' => '1'],
+            ],
+        ], ['Idempotency-Key' => 'reconciled-original'])->assertCreated()->assertJsonPath('grand_total', '225.0000');
+        $saleUlid = $sale->json('ulid');
+        $old = '/api/reports/products/stock-activity?view=sales_stock&from_date='.$yesterday.'&to_date='.$yesterday;
+        $first = $this->getJson($old.'&q=Reconciled%20Alpha')->assertOk()
+            ->assertJsonPath('data.0.sales', '2.000000')
+            ->assertJsonPath('data.0.sale_cost', '-40.0000')
+            ->assertJsonPath('data.0.sale_value', '180.0000')
+            ->assertJsonPath('data.0.net_sale_value', '180.0000');
+        $this->assertNoInternalIds($first->json());
+        $docs = $this->getJson('/api/reports/products/stock-activity?view=documents&include_sales_values=1&from_date='.$yesterday.'&to_date='.$yesterday.'&q=Reconciled%20Alpha')
+            ->assertOk()->assertJsonPath('data.0.movement_cost', '-40.0000')->assertJsonPath('data.0.net_sales_impact', '180.0000');
+        $this->assertNoInternalIds($docs->json());
+
+        // A pure price/discount amendment creates no stock movement, but the
+        // monetary delta belongs to the date of the immutable revision.
+        $lines = [
+            ['product_ulid' => $alpha->ulid, 'unit_ulid' => $sale->json('items.0.unit.ulid'), 'quantity' => '2'],
+            ['product_ulid' => $beta->ulid, 'unit_ulid' => $sale->json('items.1.unit.ulid'), 'quantity' => '1'],
+        ];
+        $this->patchJson('/api/sales/'.$saleUlid.'/amend', [
+            'items' => $lines, 'invoice_discount_amount' => '15.0000', 'revision_reason' => 'Discount correction',
+        ], ['Idempotency-Key' => 'reconciled-price-delta'])->assertOk()->assertJsonPath('grand_total', '235.0000');
+        $lines[0]['quantity'] = '3';
+        $this->patchJson('/api/sales/'.$saleUlid.'/amend', [
+            'items' => $lines, 'invoice_discount_amount' => '35.0000', 'revision_reason' => 'Quantity correction',
+        ], ['Idempotency-Key' => 'reconciled-quantity-delta'])->assertOk()->assertJsonPath('grand_total', '315.0000');
+        // The prior day's statement must not use either later revision.
+        $this->getJson($old.'&q=Reconciled%20Alpha')->assertOk()->assertJsonPath('data.0.sale_value', '180.0000');
+        $this->getJson($old.'&q=Reconciled%20Beta')->assertOk()->assertJsonPath('data.0.sale_value', '45.0000');
+        foreach ([1, 2] as $page) {
+            $this->getJson($old.'&q=Reconciled&per_page=1&page='.$page)->assertOk()
+                ->assertJsonPath('meta.total', 2)->assertJsonPath('meta.totals.sale_value', '225.0000');
+        }
+
+        $todayUrl = '/api/reports/products/stock-activity?view=sales_stock&from_date='.$today.'&to_date='.$today;
+        $this->getJson($todayUrl.'&q=Reconciled%20Alpha')->assertOk()
+            ->assertJsonPath('data.0.sales', '1.000000')->assertJsonPath('data.0.sale_value', '90.0000');
+        $this->getJson($todayUrl.'&q=Reconciled%20Beta')->assertOk()
+            ->assertJsonPath('data.0.sales', '0.000000')->assertJsonPath('data.0.sale_value', '0.0000');
+
+        $freshSale = $this->postJson('/api/sales', ['sale_date' => $today,
+            'items' => [['product_ulid' => $alpha->ulid, 'quantity' => '2']],
+        ], ['Idempotency-Key' => 'reconciled-return-sale'])->assertCreated()->json('ulid');
+        $saleItem = $this->getJson('/api/sales/'.$freshSale.'/returnable-lines')->assertOk()->json('data.0.sale_item_ulid');
+        $return = $this->postJson('/api/sales-returns', ['sale_ulid' => $freshSale],
+            ['Idempotency-Key' => 'reconciled-return'])->assertCreated()->json('ulid');
+        $this->postJson('/api/sales-returns/'.$return.'/lines', ['sale_item_ulid' => $saleItem, 'quantity' => '1'])->assertCreated();
+        $this->postJson('/api/sales-returns/'.$return.'/post')->assertOk();
+        $this->getJson($todayUrl.'&q=Reconciled%20Alpha')->assertOk()
+            ->assertJsonPath('data.0.sale_value', '290.0000')
+            ->assertJsonPath('data.0.sale_return_value', '100.0000')
+            ->assertJsonPath('data.0.net_sale_value', '190.0000');
+        $this->patchJson('/api/sales-returns/'.$return.'/amend', [
+            'revision_reason' => 'Returned quantity correction',
+            'lines' => [['sale_item_ulid' => $saleItem, 'quantity' => '2']],
+        ], ['Idempotency-Key' => 'reconciled-return-amend'])->assertOk()->assertJsonPath('grand_total','200.0000');
+        $this->getJson($todayUrl.'&q=Reconciled%20Alpha')->assertOk()
+            ->assertJsonPath('data.0.sale_value', '290.0000')
+            ->assertJsonPath('data.0.sale_return_value', '200.0000')
+            ->assertJsonPath('data.0.net_sale_value', '90.0000');
+
+        $this->restrictCurrentMembershipWithoutPermission('reports.accounting');
+        $this->getJson($todayUrl.'&q=Reconciled%20Alpha')->assertOk()
+            ->assertJsonPath('data.0.sale_value', null)->assertJsonPath('meta.totals.net_sale_value', null);
+    }
+
+    public function test_sales_stock_hides_amount_for_unlinked_movement_without_guessing_cost(): void
+    {
+        $this->signInOwner('stock-activity-missing-source')->assertOk();
+        $product = $this->product('Missing Revenue Source');
+        $warehouse = app(TenantContext::class)->warehouseId();
+        $this->movement($product, $warehouse, '2026-10-03 12:00:00', '-2.000000', StockMovementType::Sale);
+        $this->getJson('/api/reports/products/stock-activity?view=sales_stock&from_date=2026-10-01&to_date=2026-10-31&q=Missing%20Revenue')
+            ->assertOk()->assertJsonPath('data.0.sales', '2.000000')
+            ->assertJsonPath('data.0.sale_cost', '-2.0000')->assertJsonPath('data.0.sale_value', null)
+            ->assertJsonPath('data.0.net_sale_value', null)->assertJsonPath('meta.totals.sale_value', null);
+    }
+
+    private function pricedProduct(string $name, string $price): Product
+    {
+        $ulid = $this->postJson('/api/products', [
+            'name' => $name, 'base_unit_ulid' => $this->unitUlid('PCS'),
+            'prices' => [['price_type' => 'retail', 'amount' => $price]],
+        ])->assertCreated()->json('ulid');
+        return Product::query()->where('ulid', $ulid)->firstOrFail();
     }
 
     private function product(string $name): Product
