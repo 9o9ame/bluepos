@@ -398,6 +398,16 @@ class CreateSaleAction
         $subtotal = '0.0000';
         $discountTotal = '0.0000';
         $taxTotal = '0.0000';
+        $saleDate=\Carbon\CarbonImmutable::parse($data['sale_date']??now()->toDateString())->startOfDay();
+        $dueDate=null;
+        if ($customer) {
+            $dueDate=isset($data['due_date']) && $data['due_date']!==null
+                ? \Carbon\CarbonImmutable::parse($data['due_date'])->startOfDay()
+                : $saleDate->addDays(max(0,(int)$customer->credit_limit_days));
+            if ($dueDate->lt($saleDate)) throw ValidationException::withMessages(['due_date'=>'Due date cannot be earlier than invoice date.']);
+        } elseif (!empty($data['due_date'])) {
+            throw ValidationException::withMessages(['due_date'=>'A customer is required before specifying a due date.']);
+        }
 
         $sale = Sale::query()->create([
             'tenant_id' => $tenantId,
@@ -409,7 +419,8 @@ class CreateSaleAction
             'salesman_party_profile_id' => $salesman?->id,
             'document_number' => $this->nextDocumentNumber($tenantId),
             'status' => SaleStatus::Posted,
-            'sale_date' => $data['sale_date'] ?? now()->toDateString(),
+            'sale_date' => $saleDate->toDateString(),
+            'due_date' => $dueDate?->toDateString(),
             'price_type' => $priceType->value,
             'subtotal' => '0.0000',
             'discount_amount' => '0.0000',

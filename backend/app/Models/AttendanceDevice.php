@@ -11,14 +11,14 @@ final class AttendanceDevice extends Model
 {
     use Concerns\BelongsToTenant, HasPublicUlid;
 
-    protected $hidden = ['gateway_token_hash', 'employee_mappings'];
+    protected $hidden = ['gateway_token_hash', 'cloud_token_hash', 'employee_mappings'];
 
     // PostgreSQL session timezone may differ from PHP; retain explicit offset.
     protected $dateFormat = 'Y-m-d H:i:sP';
 
     protected function casts(): array
     {
-        return ['enabled' => 'boolean', 'employee_mappings' => 'array', 'connection_ok' => 'boolean', 'last_seen_at' => 'immutable_datetime', 'last_connected_at' => 'immutable_datetime', 'last_event_at' => 'immutable_datetime'];
+        return ['enabled' => 'boolean', 'employee_mappings' => 'array', 'connection_ok' => 'boolean', 'cloud_last_seen_at' => 'immutable_datetime', 'last_seen_at' => 'immutable_datetime', 'last_connected_at' => 'immutable_datetime', 'last_event_at' => 'immutable_datetime'];
     }
 
     public function tenant()

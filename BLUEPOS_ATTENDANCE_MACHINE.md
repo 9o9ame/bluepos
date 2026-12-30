@@ -13,9 +13,10 @@ Only on a PC connected to the same network as the configured Hikvision terminal.
 
 ```powershell
 cd C:\laragon\www\bluepos
+if (git status --porcelain) { throw 'Local changes found' }
 git fetch origin
-git switch feature/attendance-machine
-git pull --ff-only origin feature/attendance-machine
+git switch main
+git pull --ff-only origin main
 
 cd C:\laragon\www\bluepos\backend
 php artisan bluepos:migrate-safe
@@ -49,4 +50,13 @@ Keep this process running on the LAN PC. The gateway reads device info and seria
 - Offline loopback gateway test passed (Digest challenge, acknowledged event replay, rejected batch retained cursor, no credential output).
 - Fixture tests validate event normalization, explicit IN/OUT/Unknown, correct timezone conversion, failed verification rejection, missing/invalid source evidence rejection.
 - PostgreSQL integration tests exercise tenant/plan authorization, correct branch identity mapping, pairing and revocation, device serial mismatch, duplicate replay and conflicting events, read-only RBAC, cross-tenant isolation and immutable historical mapping. No real device or production credentials used.
-- Local gateway code is an ISAPI implementation intended for compatible Hikvision access terminals; physical acceptance with a real supported model/firmware is mandatory. Check actual device connection status and one real employee event in BluePOS, compare it to the terminal event log, and verify restart/replay creates no duplicates. Unknown direction is deliberate if the device does not supply attendance status. Cloud push, schedules, shift/payroll attendance reports, remote device commands and supported model-specific acceptance are not part of this slice; do not claim them complete.
+- Local gateway code is an ISAPI implementation intended for compatible Hikvision access terminals; physical acceptance with a real supported model/firmware is mandatory. Check actual device connection status and one real employee event in BluePOS, compare it to the terminal event log, and verify restart/replay creates no duplicates. Unknown direction is deliberate if the device does not supply attendance status. Schedules, shift/payroll attendance reports, remote device commands and supported model-specific acceptance are not part of this slice; do not claim them complete.
+
+## Direct Cloud Push (HTTP Listening, opt-in)
+Hikvision DS-K1T320 Series manual documents HTTP Listening destination domain/IP, URL, port and HTTP/HTTPS. BlueMarketing's existing receiver reference uses a random token in the URL path because device custom auth headers cannot be assumed. BluePOS supports this as a separate, revocable machine pairing. It does not claim universal firmware support or live physical verification.
+
+**Before enabling the receiver**, configure a valid public HTTPS endpoint and redact the full /api/attendance-cloud/... path from access/error logs, reverse proxy/WAF/monitoring traces and request captures; the URL is a bearer credential. Use ingress request limits (2 MiB multipart, 64 KiB event text); never retain images/biometrics. Confirm logging and TLS first; then set ATTENDANCE_CLOUD_PUSH_ENABLED=true and refresh Laravel config. Default is disabled. Do not use public HTTP. Configure trusted proxies to preserve HTTPS detection.
+
+In Administration → Attendance Machine → Cloud Push Setup, enter the actual machine serial (must match the verified local gateway if already paired). Generate/rotate the secret path, copy once, set Hikvision HTTP Listening domain, HTTPS port and exact URL path, then scan a mapped employee. Refresh to check last received/status and attendance events. Revoke stops the old token immediately. Cloud notification status does not claim local gateway connectivity. Do not change working local gateway configuration to test cloud push without confirming the actual device.
+
+Only active AccessControllerEvent notifications with documented successful access codes, exact employee ID, reliable numeric event sequence, and timezone-aware dateTime create attendance event rows. Unsupported formats are refused; non-attendance status notifications create no rows. JSON or multipart event_log JSON accepted. XML, unknown firmware fields, automatic historical cloud backfill, and actual physical transport remain unverified. No raw payload/photos retained, no separate receipt table. Local and cloud use the same event key when device serial and event evidence agree; conflicting evidence is rejected, not overwritten.

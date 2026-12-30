@@ -18,6 +18,8 @@ type BalanceRow = {
   address: string | null; mobile: string | null; phone: string | null; ntn: string | null
   license_number: string | null; license_expires_on: string | null; last_sale_date: string | null
   balance: string; current_due: string | null; future_due: string | null
+  undated_due: string | null; unallocated_balance: string | null; due_unavailable_reason?:string|null
+  open_invoices?:Array<{invoice_ulid:string;document_number:string;invoice_date:string|null;due_date:string|null;outstanding:string}>
   last_receipt_date: string | null; days_since_receipt: number | null; received_amount: string | null
 }
 type BalanceReport = {
@@ -47,7 +49,8 @@ const fields: Record<Mode, {key:keyof BalanceRow;label:string}[]> = {
     {key:'code',label:'Code'},{key:'name',label:'Account / Party'},
     {key:'balance',label:'Balance'},{key:'last_receipt_date',label:'Last Receipt'},
     {key:'days_since_receipt',label:'Days'},{key:'current_due',label:'Current Due'},
-    {key:'future_due',label:'Future Due'},
+    {key:'future_due',label:'Future Due'},{key:'undated_due',label:'Undated Invoices'},
+    {key:'unallocated_balance',label:'Unallocated Balance'},
   ],
 }
 const csv=(s:string)=>'"'+(/^\s*[=+\-@\t\r]/.test(s)?"'":'')+s.replace(/"/g,'""')+'"'
@@ -131,6 +134,15 @@ export function OutstandingBalancesReportPage(){
           {report.data.length===0&&<tr><td colSpan={columns.length}>No linked accounts match.</td></tr>}
         </tbody>
       </table>
+      {mode==='current_future' && report.data.some(row=>row.open_invoices?.length) && <>
+        <h2>Open Invoice Detail (displayed parties)</h2>
+        <table><thead><tr><th>Party</th><th>Invoice</th><th>Invoice Date</th><th>Due Date</th><th>Outstanding</th></tr></thead>
+          <tbody>{report.data.flatMap(row=>(row.open_invoices??[]).map(invoice=><tr key={row.account_ulid+invoice.invoice_ulid}>
+            <td>{row.name}</td><td>{invoice.document_number}</td><td>{invoice.invoice_date??'—'}</td>
+            <td>{invoice.due_date??'Unknown'}</td><td>{invoice.outstanding}</td>
+          </tr>))}</tbody>
+        </table>
+      </>}
       <p>Displayed page balance total: {report.meta.page_balance_total}</p>
       {report.meta.limitations.map(note=><p key={note}>{note}</p>)}
     </article>}

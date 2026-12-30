@@ -67,6 +67,42 @@ final class AttendanceMachineTest extends TestCase
         $this->assertSame(2, AttendanceEvent::query()->where('attendance_device_id', $row->id)->count());
     }
 
+    public function test_cloud_push_is_opt_in_scoped_and_normalized_without_raw_payload_storage(): void
+    {
+        $this->signInOwner('attendance-cloud')->assertOk();
+        $context = app(TenantContext::class);
+        $override = TenantFeatureOverride::query()->create(['tenant_id' => $context->tenantId(), 'feature_key' => 'attendance_machine', 'enabled' => true, 'reason' => 'Cloud fixture']);
+        $device = $this->postJson('/api/attendance/devices', ['name' => 'Cloud fixture', 'host' => '192.168.0.1', 'port' => 80, 'protocol' => 'http', 'enabled' => true])->assertOk()->json('ulid');
+        $base = '/api/attendance/devices/'.$device;
+        $this->postJson($base.'/cloud-pair', ['serial' => 'FIXTURE-1'])->assertForbidden();
+        config(['attendance.cloud_push_enabled' => true]);
+        $this->postJson($base.'/cloud-pair', ['serial' => 'FIXTURE-1'])->assertForbidden();
+        $base = 'https://localhost'.$base;
+        $pair = $this->postJson($base.'/cloud-pair', ['serial' => 'FIXTURE-1'])->assertOk();
+        $path = 'https://localhost'.$pair->json('path');
+        $this->putJson($base.'/mappings', ['mappings' => [['membership_ulid' => $context->membership()->ulid, 'employee_device_id' => '001001']]])->assertOk();
+        $payload = ['eventType' => 'AccessControllerEvent', 'eventState' => 'active', 'dateTime' => now()->subMinute()->toIso8601String(),
+            'AccessControllerEvent' => ['majorEventType' => 5, 'subEventType' => 75, 'serialNo' => 12, 'employeeNoString' => '001001', 'attendanceStatus' => 'checkIn']];
+        $this->postJson($path, array_replace($payload, ['eventState' => 'inactive']))->assertOk()->assertJsonPath('inserted', 0);
+        $this->postJson($path, $payload)->assertOk()->assertJsonPath('inserted', 1);
+        $this->postJson($path, $payload)->assertOk()->assertJsonPath('duplicates', 1);
+        $this->assertSame($context->membership()->id, AttendanceEvent::query()->value('membership_id'));
+        // The same physical event polled by the local gateway uses an identical key.
+        $local = 'https://localhost/api/attendance-gateway/'.$device;
+        $bearer = ['Authorization' => 'Bearer '.$this->postJson($base.'/pair')->assertOk()->json('gateway_token')];
+        $this->postJson($local.'/heartbeat', ['connection_ok' => true, 'model' => 'Fixture', 'serial' => 'FIXTURE-1'], $bearer)->assertOk();
+        require_once dirname(base_path()).'/tools/attendance-gateway/HikvisionEvent.php';
+        $event = blueposHikvisionEvent(['major' => 5, 'minor' => 75, 'serialNo' => 12, 'employeeNoString' => '001001', 'time' => $payload['dateTime'], 'attendanceStatus' => 'checkIn'], 'FIXTURE-1');
+        $this->postJson($local.'/events', ['serial' => 'FIXTURE-1', 'events' => [$event]], $bearer)->assertOk()->assertJsonPath('duplicates', 1);
+        $this->assertStringNotContainsString($path, $this->getJson('/api/attendance/devices')->assertOk()->getContent());
+        $override->update(['enabled' => false]);
+        $this->postJson($path, $payload)->assertForbidden();
+        $override->update(['enabled' => true]);
+        $this->postJson($base.'/cloud-unpair')->assertOk();
+        $this->postJson($path, $payload)->assertUnauthorized();
+        $this->assertSame(1, AttendanceEvent::query()->count());
+    }
+
     public function test_tenant_isolation_and_read_only_permissions(): void
     {
         $this->signInOwner('attendance-tenant-a')->assertOk();

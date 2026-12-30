@@ -1,3 +1,21 @@
+## 2026-12-30 — RR-4 purchase and purchase-return product values reconciled
+
+- Extended `feature/reports` statement with tax-exclusive purchase line value, return value and net purchase line value, including verified free units, signed purchase revision deltas, zero-quantity cost corrections, and discount-only revisions. Entire invoice header totals are reconciled, but freight/loading/charges, invoice-level other discounts/trade offers, taxes and round-off are deliberately not allocated to products (no invented distributed costs).
+- Document Wise Stock shows signed purchase and sales line-amount impacts next to independent historical movement costs. The same authorization, source identity, signed stock quantity, and unavailable-on-mismatch rules remain; original reference types `purchase_invoice` / `purchase_invoice_amendment` verified against actual posting code.
+- Verified on isolated PostgreSQL 17 `bluepos_test`: **42 tests / 707 assertions PASS**, including actual sale/purchase and both return amendments, discounts, free units, amount-only movement deltas, existing report and authorization suites. UI check, TypeScript and Vite build PASS. No schema, postings, main or production changes. Final browser/print reference verification pending. Draft PR #8 stays unmerged.
+
+---
+
+## 2026-12-30 — RR-4 posted sale and return revenue reconciled
+
+- Branch audit: `feature/reports` matched `main` at `60b0911`; the other five web feature branches were ancestors (zero unique commits). No redundant merge or main change.
+- On `feature/reports`, Sales & Stock Statement reports tax-exclusive posted sale value, return value, net sale value, and all-filter grand totals separate from signed historical inventory cost. Allocation covers discounts across all invoice lines, even with product filters; original posting uses document date and immutable amendment delta uses revision date, including price-only changes. Missing/mismatched/duplicate source movement yields unavailable, never guessed revenue. Only accounting-authorized users receive values.
+- Document Wise Stock retains signed quantities/costs and adds optional verified signed net sales impact per source-linked movement; price-only amendments belong to the Sales & Stock Statement. Purchase/other movements retain genuine historical inventory costs, not fabricated invoice values.
+- Verified on a fresh disposable PostgreSQL 17 `bluepos_test`: 33 tests / 494 assertions (Stock Activity, Product Daily, Remaining Reports Authorization, Next Reports, sale and sale-return amendment suites). Frontend UI check, TypeScript, and Vite build PASS. No migrations, persistent data changes, production deployment or merge. Browser/PDF reference acceptance remains pending.
+- Next: RR-6 invoice-level due/settlement allocations and aging. Do not infer historical customer due dates or assume allocation for general party vouchers without explicit business rules/source evidence.
+
+---
+
 ## 2026-11-06 — Import duplicate-name skip protection (validation pending)
 
 - On `feature/administration`, updated `ProductsImporter` to skip creation when the tenant already has a product with the same trimmed/case-insensitive name, even if the source CODE differs; no new price or opening stock posting for that row.
@@ -2284,3 +2302,10 @@ Statuses: Completed = green, Partial = amber, Pending = red, In Progress = blue.
 - Inspected three other failed full-suite permission test cases (`CollectSalePaymentTest::initial_payment_requires_payment_permission`, `SalePricingAndUnitTest::price_override_is_rejected_without_permission`, `VoucherTest::voucher_create_requires_permission`). Each had detached a permission pivot from a privileged Owner role, which cannot revoke Owner authority.
 - Replaced only the inappropriate test setup with existing `TestCase::restrictCurrentMembershipWithoutPermission()`; preserve all original denied-response, stock immutability and journal assertions. No production code, schema, financial posting, inventory, authZ policy or UI changes. **Next 3 focused tests not yet run**.
 - Remote `main` push has independent `commit_refs` errors; do not change local main or force push.
+
+
+## 2026-12-30 — Main-first workflow; platform integrations and attendance
+- Main contains RR-4 posted stock-trade value reconciliation and RR-6 invoice aging with editable FIFO allocation; owner verified local pull, safe database migration, typecheck and build. Do not revert posted history or infer historical allocations.
+- Platform service integrations: PR #10 merged after successful CI. Super Admin database-encrypted configuration supports provider connection checks for OpenAI/Groq/Gemini, SMTP, Twilio, Pusher, Meta WhatsApp and manual Google reCAPTCHA. Existing plan features, tenant feature overrides, user roles, existing limits/cache counters and audit reused. WhatsApp tenant senders uniquely assigned and verified against current provider credentials. Server adapters are available; module-specific business actions/real account acceptance remain separately tested. DB-configured Pusher private owner-inbox notifications have disconnected fallback polling.
+- [Attendance Machine](BLUEPOS_ATTENDANCE_MACHINE.md): tenant entitlement and role gate, tenant/branch-scoped devices/mappings/events, one-time hashed gateway pairing, Hikvision ISAPI local polling and opt-in HTTPS HTTP Listening cloud push, deduplication across paths and preserved explicit source timestamps. Only two necessary attendance tables; cloud push adds columns, not tables. No biometric templates or raw payloads persisted. Physical fixture/actual firmware/network acceptance required, and cloud push must remain disabled until HTTPS ingress path redaction is confirmed. No production deployment.
+- Owner workflow: complete/test/push current task, merge it into main and verify current main before switching to the next task branch. Office and home pull main independently. Include full PowerShell paths with every local command. No destructive resets, force pushes, or mixing BlueMarketing code/UI into BluePOS.

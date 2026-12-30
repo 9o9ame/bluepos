@@ -56,6 +56,7 @@ class StoreSaleRequest extends FormRequest
     {
         return [
             'sale_date' => ['nullable', 'date'],
+            'due_date' => ['nullable','date_format:Y-m-d'],
             'customer_ulid' => ['nullable', 'string', 'size:26'],
             'customer_name' => ['nullable', 'string', 'max:180'],
             'customer_phone' => ['nullable', 'string', 'max:64'],

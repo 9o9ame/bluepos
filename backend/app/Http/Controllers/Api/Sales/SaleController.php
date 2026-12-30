@@ -19,6 +19,7 @@ use App\Models\PartyProfile;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\SalePayment;
+use App\Models\InvoiceVoucherAllocation;
 use App\Enums\SaleStatus;
 use App\Enums\SaleReturnStatus;
 use App\Tenancy\TenantContext;
@@ -32,12 +33,16 @@ class SaleController extends Controller
         $this->authorize('viewAny', Sale::class);
 
         $perPage = min(max($request->integer('per_page', 25), 1), 100);
+        $allocatedQuery=InvoiceVoucherAllocation::postedQuery($tenantContext->tenantId(),$tenantContext->branchId())
+            ->whereColumn('a.sale_id','sales.id')->selectRaw('COALESCE(SUM(a.amount),0)');
         $query = Sale::query()
             ->forTenant($tenantContext->tenantId())
             ->where('branch_id', $tenantContext->branchId())
             ->select('sales.*')
             ->with(['customer', 'salesmanParty', 'branch', 'warehouse', 'latestRevision'])
             ->withSum('payments as paid_amount', 'amount')
+            ->withSum(['payments as cash_paid_amount'=>fn($q)=>$q->where('method','!=','credit')],'amount')
+            ->addSelect(['voucher_allocated_amount'=>$allocatedQuery])
             ->selectRaw(
                 "(SELECT COALESCE(SUM(COALESCE((
                     SELECT CAST(dr.after_snapshot->>'grand_total' AS NUMERIC)
@@ -125,13 +130,17 @@ class SaleController extends Controller
                         WHERE sr.sale_id = sales.id
                           AND sr.tenant_id = sales.tenant_id
                           AND sr.status = ?
-                    ), 0)) > COALESCE((
+                    ), 0)) > GREATEST(COALESCE((
                         SELECT SUM(sp.amount)
                         FROM sale_payments sp
                         WHERE sp.sale_id = sales.id
                           AND sp.tenant_id = sales.tenant_id
-                    ), 0)',
-                    [SaleReturnStatus::Posted->value],
+                    ), 0), COALESCE((
+                        SELECT SUM(sp2.amount)
+                        FROM sale_payments sp2
+                        WHERE sp2.sale_id = sales.id AND sp2.tenant_id = sales.tenant_id AND sp2.method <> \'credit\'
+                    ), 0) + ('.$allocatedQuery->toSql().'))',
+                    [SaleReturnStatus::Posted->value,...$allocatedQuery->getBindings()],
                 );
         }
 

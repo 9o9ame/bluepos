@@ -21,6 +21,7 @@ on:
       - 'backend/tests/Feature/PartyLedgerTest.php'
       - 'backend/tests/Feature/RemainingReportsAuthorizationTest.php'
       - 'backend/tests/Feature/NextReportsTest.php'
+      - 'backend/tests/Feature/InvoiceVoucherAllocationTest.php'
       - 'backend/tests/Feature/ReportHeadingTest.php'
       - 'backend/routes/api.php'
       - 'frontend/src/**'
@@ -91,6 +92,11 @@ jobs:
             tests/Feature/StockActivityBetweenDatesReportTest.php \
             tests/Feature/ProductDailyReportsTest.php \
             tests/Feature/OutstandingBalancesReportTest.php \
+            tests/Feature/InvoiceVoucherAllocationTest.php \
+            tests/Feature/VoucherTest.php \
+            tests/Feature/CustomerReceivableSettlementTest.php \
+            tests/Feature/CollectSalePaymentTest.php \
+            tests/Feature/PurchasePaymentTest.php \
             tests/Feature/InactiveCustomersReportTest.php \
             tests/Feature/SalesmanCommissionReportTest.php \
             tests/Feature/ProductLedgerReportTest.php \
@@ -101,8 +107,12 @@ jobs:
             tests/Feature/TrialBalanceReportTest.php \
             tests/Feature/ReportHeadingTest.php \
             tests/Feature/PlatformServiceIntegrationTest.php \
-            tests/Feature/AttendanceMachineTest.php
-      - name: Hikvision event normalization fixture
+            tests/Feature/AttendanceMachineTest.php \
+            tests/Feature/EntitlementHardeningTest.php
+
+      - name: Existing device approval security regression
+        run: php artisan test tests/Feature/AuthenticationTest.php --filter='test_(device_access_request_inbox_is_tenant_scoped_and_uses_public_ulids|non_owner_cannot_read_tenant_employee_network_approval_inbox|tenant_owner_can_review_only_own_pending_employee_access_requests|employee_device_approval_email_only_targets_own_tenant_owner|device_access_broadcast_exposes_only_scoped_channel_and_safe_refresh_signal)'
+      - name: Hikvision event normalization and local gateway loopback
         run: |
           php ../tools/attendance-gateway/test-fixture.php
           python3 ../tools/attendance-gateway/test-loopback.py

@@ -22,7 +22,19 @@ final class LimitCatalogue
             self::MAX_BRANCHES,
             self::MAX_WAREHOUSES,
             self::MAX_DEVICES,
+            ...array_map(fn ($service) => IntegrationUsageBudget::limitKey($service), array_keys(IntegrationUsageBudget::DEFAULTS)),
         ];
+    }
+
+    public static function defaultFor(string $key): ?int
+    {
+        foreach (IntegrationUsageBudget::DEFAULTS as $service => $value) {
+            if (IntegrationUsageBudget::limitKey($service) === $key) {
+                return $value;
+            }
+        }
+
+        return null;
     }
 
     public static function isValid(string $key): bool

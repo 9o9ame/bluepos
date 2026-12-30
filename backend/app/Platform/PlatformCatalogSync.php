@@ -83,7 +83,7 @@ class PlatformCatalogSync
             foreach (LimitCatalogue::keys() as $limit) {
                 PlanLimit::query()->firstOrCreate(
                     ['plan_id' => $plan->id, 'limit_key' => $limit],
-                    ['value' => $definition['limits'][$limit] ?? null],
+                    ['value' => array_key_exists($limit, $definition['limits']) ? $definition['limits'][$limit] : LimitCatalogue::defaultFor($limit)],
                 );
             }
         }

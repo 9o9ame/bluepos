@@ -9,6 +9,7 @@ use App\Http\Controllers\Platform\PlatformPlanController;
 use App\Http\Controllers\Platform\PlatformRoleController;
 use App\Http\Controllers\Platform\PlatformSettingsController;
 use App\Http\Controllers\Platform\PlatformServiceIntegrationController;
+use App\Http\Controllers\Platform\PlatformTenantIntegrationController;
 use App\Http\Controllers\Platform\PlatformTenantController;
 use App\Http\Controllers\Platform\PlatformTenantDeviceController;
 use App\Http\Controllers\Platform\PlatformUserController;
@@ -113,11 +114,20 @@ Route::prefix('platform')->group(function () {
         Route::get('/settings', [PlatformSettingsController::class, 'show'])
             ->middleware('platform.can:platform.settings.view');
 
+        Route::get('/tenants/{tenantUlid}/integrations/whatsapp', [PlatformTenantIntegrationController::class, 'show'])
+            ->middleware(['platform.can:platform.tenants.view','platform.can:platform.integrations.view']);
+        Route::put('/tenants/{tenantUlid}/integrations/whatsapp', [PlatformTenantIntegrationController::class, 'update'])
+            ->middleware(['platform.can:platform.tenants.edit','platform.can:platform.integrations.manage','platform.recent-mfa']);
+        Route::delete('/tenants/{tenantUlid}/integrations/whatsapp', [PlatformTenantIntegrationController::class, 'clear'])
+            ->middleware(['platform.can:platform.tenants.edit','platform.can:platform.integrations.manage','platform.recent-mfa']);
+
         Route::get('/service-integrations', [PlatformServiceIntegrationController::class, 'index'])
             ->middleware('platform.can:platform.integrations.view');
         Route::put('/service-integrations/{service}', [PlatformServiceIntegrationController::class, 'update'])
             ->middleware(['platform.can:platform.integrations.manage', 'platform.recent-mfa']);
         Route::patch('/service-integrations/{service}/enabled', [PlatformServiceIntegrationController::class, 'toggle'])
+            ->middleware(['platform.can:platform.integrations.manage', 'platform.recent-mfa']);
+        Route::get('/service-integrations/captcha/challenge', [PlatformServiceIntegrationController::class, 'captchaChallenge'])
             ->middleware(['platform.can:platform.integrations.manage', 'platform.recent-mfa']);
         Route::post('/service-integrations/{service}/verify', [PlatformServiceIntegrationController::class, 'verify'])
             ->middleware(['platform.can:platform.integrations.manage', 'platform.recent-mfa']);

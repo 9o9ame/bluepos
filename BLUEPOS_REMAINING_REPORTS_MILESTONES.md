@@ -30,9 +30,9 @@
 | RR-1 | Baseline and shared report contracts | Reuse existing ReportViewerToolbar, report RBAC, option/preview/export patterns | Tenant, branch, warehouse, export permissions, ULID only, decimal strings, no mutations; design guard | **INSPECTED; executable regression pending** |
 | RR-2 | Stock Status + Price List / Reorder | Existing StockStatus report: signed reorder variance and optional print variants; new retail/purchase price view and category totals only where supported | Quantity, cost permission, category-group subtotal, zero/negative stock, fractions, conversions, 100+ pages pagination/print | **PRICE/REORDER THREE FORMATS + CATEGORY TOTALS IN SOURCE; TESTS/PDF PARITY PENDING** |
 | RR-3 | Product GL grid | Product Opening/Debit/Credit/Closing by date, print/CSV, optionally category | Opening + signed movements = closing incl negatives, amendments, tenant/warehouse and dates, page-independent totals | **IMPLEMENTED IN SOURCE; TESTS + BROWSER PENDING** |
-| RR-4 | Stock Activity Between Dates | Category stock balance, document-wise stock, sales-and-stock formats with source-linked qty/value | Three separate modes; posting reconciliation, signed returns, document linkage, no stock double count | **QUANTITY VIEW IMPLEMENTED IN SOURCE; TWO REFERENCE FORMATS + TESTING PENDING** |
+| RR-4 | Stock Activity Between Dates | Category stock balance, document-wise stock, sales-and-stock formats with source-linked qty/value | Three separate modes; posting reconciliation, signed returns, document linkage, no stock double count | **SALE/PURCHASE + RETURN VALUE RECONCILIATION VERIFIED; BROWSER/REFERENCE ACCEPTANCE PENDING** |
 | RR-5 | Daily/Monthly Product Profit/Loss | Product gross P/L: sale qty, revenue, movement-snapshot COGS, rates, amount/margin; day/month group options | Missing cost -> unavailable, not 0; returns, price discounts, precision; reconcile sales vs posted movement costs; distinguish net ledger statement | **EXISTING GROSS-PROFIT CORE + RATES + CURRENT-MONTH SELECTION; VALIDATION PENDING** |
-| RR-6 | Outstanding Balances (3 modes) | Ledger as-of positions, phone/address contact variant, current/future due only when supported | Posted journal balances match ledger, date cutoff, Dr/Cr sign, tenant RBAC, missing due/last sale blanks, no unauthorized PII | **SOURCE IMPLEMENTED; due-age allocation unavailable; tests pending** |
+| RR-6 | Outstanding Balances (3 modes) | Ledger as-of positions, phone/address contact variant, current/future due only when supported | Posted journal balances match ledger, date cutoff, Dr/Cr sign, tenant RBAC, missing due/last sale blanks, no unauthorized PII | **INVOICE AGING + EDITABLE FIFO IMPLEMENTED; focused tests pass; browser/CI acceptance pending** |
 | RR-7 | Vendor/Customer Ledger Options | Account selection, dates, document selection, summary/detail, existing ledger reuse | Open/running/closing, debit credit polarity, opening and posting controls, cross-tenant denial | **EXISTING CORE CONFIRMED; PDF PARITY + TESTS PENDING** |
 | RR-8 | Inactive Customers | Last sale date, adjustable inactivity, customer filters supported by schema | No sale vs cancelled/unposted, inclusivity, balance visibility RBAC | **SOURCE IMPLEMENTED; tests/browser pending** |
 | RR-9 | Salesman Commissions | Configured commission basis, salesman allocations, sales/returns, totals | Do not invent commission %; nullable rates until verified, discounts/cost RBAC, posted-only calculation | BLOCKED ON COMMISSION RULE/SOURCE VERIFICATION |
@@ -149,6 +149,8 @@ Backend tests only after change-specific test file is named; use `$env:APP_ENV='
 - Added `ProductDailyReportsTest` assertions for weighted totals and missing-cost null treatment.
 - Source: `ProductDailyReportsController.php`, `ProductDailyReportPage.tsx`, `ProductDailyReportsTest.php`. No migration or `main` change. PDF visual acceptance remains pending; CI must pass before validation claim.
 
+See [RR-6 invoice aging / editable FIFO settlement](BLUEPOS_OUTSTANDING_AGING.md) for the December 30 implementation and current acceptance status.
+
 ## RR-6 as-of receipt/reversal regression — 2026-11-08
 
 - Fixed historical receipt view: posted reversal affects a receipt only when its **entry date is on/before the requested as-of date**, in the same authenticated tenant and branch. Future-dated reversals can no longer erase past receipt dates/amounts.
@@ -211,3 +213,18 @@ GitHub Actions reports run **#89** passed backend focused reports tests on isola
 - Auto Fill, Selected Category/Company/Products previously used only page 1 (maximum 100 products) and could silently produce incomplete output when the filtered product list had more pages. Actions now refuse incomplete partial batches with a clear prompt to narrow filters; automated multi-page selection is not yet supported.
 - Enforce a whole-number 1–999 multiplier; reject duplicate barcode swaps in the print queue. Barcode source query keys are tenant/branch/warehouse scoped and queue is cleared when authenticated context changes, avoiding cross-tenant print remnants in a persistent workspace.
 - Changed: `frontend/src/components/products/barcodePrint.ts`, `frontend/src/pages/BarcodePrintingPage.tsx`. No backend, schema, migrations, or frozen geometry changes. Browser label measurements and installed printer output remain pending user acceptance. Frontend CI validation pending.
+
+
+## RR-4 posted sale/return value reconciliation — 2026-12-30
+
+- Sales & Stock Statement now uses actual original posted sale/return lines and append-only revision deltas on their respective posting/revision dates, not inventory cost or the latest invoice snapshot on past days. Invoice discount allocation is exact BCMath with final-line 4dp remainder across all lines; movement reference, product, kind and signed quantity must match. Price-only revisions count in the statement even without a stock delta.
+- Optional document-wise signed net sales impact is source-linked; purchase/other movement costs remain independently and accurately labeled. Missing or mismatched source returns null, including all-filter totals when any contributing value is unknown. Revenue requires `reports.accounting`; cost requires `inventory.view`. Current page exports include explicitly labeled all-matching grand totals in the statement.
+- PostgreSQL 17 disposable `bluepos_test`: 33 tests / 494 assertions PASS, including fractional existing stock tests, original/price-only/quantity amendments, sale return amendment, per-product discount allocation and result pagination, unmatched movement, roles and existing report regression. UI design check, TypeScript, Vite production build PASS.
+- No schema or posting changes. Browser/PDF comparison and purchase invoice value reference parity (distinct from movement cost) remain pending. Keep main/production unchanged until accepted.
+
+
+### RR-4 purchase-value follow-up — 2026-12-30
+
+- Original purchase document line values and purchase returns use true posted line amounts excluding taxes; purchase invoice header reconciliation includes all charges/reductions and round-off but does not guess line allocation for those header-only amounts. Actual received stock quantity includes converted free pieces. Revision dates and signed deltas reconcile to actual purchase amendment keys, including zero-quantity raw inventory-value movements and discount-only changes without a stock movement.
+- Document Wise Stock: signed net purchase line and signed net sale impacts beside movement cost; Sales & Stock Statement displays purchase line/return/net values and sale/return/net values separately with complete-filter totals.
+- Final combined PostgreSQL 17 disposable `bluepos_test` verification: 42 tests / 707 assertions PASS. UI check, TypeScript, Vite build PASS. No migrations or posting writes. Browser/PDF/print acceptance required; draft PR #8 remains unmerged.

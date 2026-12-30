@@ -17,6 +17,16 @@ export type VoucherAccount = {
   balance: string
 }
 
+export type InvoiceAllocation = { invoice_ulid:string; document_number?:string|null; amount:string }
+export type InvoiceAllocationCandidate = {
+  invoice_ulid:string; document_number:string; invoice_date:string|null; due_date:string|null;
+  outstanding:string; available:string; suggested_amount:string;
+}
+export function fetchInvoiceAllocationSuggestions(params:{account_ulid:string;type:'payment'|'receiving';entry_date:string;amount:string}) {
+  return apiFetch<{invoices:InvoiceAllocationCandidate[];unallocated_amount:string;amount:string}>(
+    '/api/vouchers/allocation-suggestions?'+new URLSearchParams(params),{busy:'none'})
+}
+
 export type VoucherLine = {
   ulid: string
   is_header: boolean
@@ -25,6 +35,7 @@ export type VoucherLine = {
   debit: string
   credit: string
   party_type: 'vendor' | 'customer' | 'account'
+  allocations?: InvoiceAllocation[]
 }
 
 export type Voucher = {
@@ -48,6 +59,7 @@ export type VoucherInputLine = {
   amount?: string
   debit?: string
   credit?: string
+  allocations?: InvoiceAllocation[]
 }
 
 export type VoucherPayload = {

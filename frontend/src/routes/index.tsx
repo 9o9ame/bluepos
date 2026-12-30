@@ -8,6 +8,7 @@ import { BranchesPage, SecurityStatusPage, WarehousesPage } from '../pages/Admin
 import { BrandsPage } from '../pages/BrandsPage'
 import { BarcodePrintingPage } from '../pages/BarcodePrintingPage'
 import { AttendanceMachinePage } from '../pages/AttendanceMachinePage'
+import { TenantAvailableServicesPage } from '../pages/TenantAvailableServicesPage'
 import { BusinessSettingsPage } from '../pages/BusinessSettingsPage'
 import { CategoriesPage } from '../pages/CategoriesPage'
 import { CustomQueryPage } from '../pages/CustomQueryPage'
@@ -193,6 +194,7 @@ export function AppRoutes() {
           <Route path="/administration/attendance-machine" element={<AttendanceMachinePage />} />
           <Route element={<RequirePermission permission="settings.view" />}>
             <Route path="/administration/settings" element={<BusinessSettingsPage />} />
+            <Route path="/administration/available-services" element={<TenantAvailableServicesPage />} />
             <Route path="/tools/report-headings" element={<ReportHeadingsPage />} />
           </Route>
 

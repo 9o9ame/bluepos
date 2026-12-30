@@ -11,6 +11,7 @@ use App\Models\BusinessSetting;
 use App\Security\AuditLogger;
 use App\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -60,6 +61,10 @@ final class AttendanceDeviceController extends Controller
             if ($networkChanged) {
                 // Existing gateway may have cached old configuration; require new pairing.
                 $row->gateway_token_hash = null;
+                $row->cloud_token_hash = null;
+                $row->cloud_serial = null;
+                $row->cloud_last_seen_at = null;
+                $row->cloud_last_result = null;
                 $row->connection_ok = null;
                 $row->last_connected_at = null;
                 $row->last_seen_at = null;
@@ -101,6 +106,43 @@ final class AttendanceDeviceController extends Controller
             $row->connection_ok = null;
             $row->save();
             $this->log('ATTENDANCE_GATEWAY_REVOKED', $row);
+
+            return $this->safe($row);
+        });
+    }
+
+    public function cloudPair(Request $request, string $deviceUlid): JsonResponse
+    {
+        $this->manage();
+        abort_unless(config('attendance.cloud_push_enabled') && $request->secure(), 403);
+        $data = $request->validate(['serial' => ['required', 'string', 'max:128', 'regex:/^[A-Za-z0-9_.:-]+$/D']]);
+
+        return DB::transaction(function () use ($deviceUlid, $data) {
+            $row = $this->devices()->where('ulid', $deviceUlid)->lockForUpdate()->firstOrFail();
+            if ($row->reported_serial && ! hash_equals($row->reported_serial, $data['serial'])) {
+                throw ValidationException::withMessages(['serial' => 'Enter the serial of the already verified machine.']);
+            }
+            $token = bin2hex(random_bytes(32));
+            $row->cloud_token_hash = hash('sha256', $token);
+            $row->cloud_serial = $data['serial'];
+            $row->cloud_last_seen_at = null;
+            $row->cloud_last_result = null;
+            $row->save();
+            $this->log('ATTENDANCE_CLOUD_PAIRED', $row);
+
+            return response()->json(['path' => '/api/attendance-cloud/'.$row->ulid.'/'.$token, 'protocol' => 'HTTPS'])->header('Cache-Control', 'no-store');
+        });
+    }
+
+    public function cloudUnpair(string $deviceUlid): array
+    {
+        $this->manage();
+
+        return DB::transaction(function () use ($deviceUlid) {
+            $row = $this->devices()->where('ulid', $deviceUlid)->lockForUpdate()->firstOrFail();
+            $row->cloud_token_hash = null;
+            $row->save();
+            $this->log('ATTENDANCE_CLOUD_REVOKED', $row);
 
             return $this->safe($row);
         });
@@ -190,6 +232,7 @@ final class AttendanceDeviceController extends Controller
     private function safe(AttendanceDevice $row): array
     {
         return ['ulid' => $row->ulid, 'name' => $row->name, 'model' => $row->model, 'host' => $row->host, 'port' => (int) $row->port, 'protocol' => $row->protocol,
+            'cloud_available' => config('attendance.cloud_push_enabled'), 'cloud_paired' => $row->cloud_token_hash !== null, 'cloud_serial' => $row->cloud_serial, 'cloud_last_seen_at' => $row->cloud_last_seen_at?->toIso8601String(), 'cloud_last_result' => $row->cloud_last_result,
             'enabled' => $row->enabled, 'paired' => $row->gateway_token_hash !== null,
             'connection_ok' => $row->connection_ok, 'last_seen_at' => $row->last_seen_at?->toIso8601String(),
             'last_connected_at' => $row->last_connected_at?->toIso8601String(), 'last_event_at' => $row->last_event_at?->toIso8601String(),

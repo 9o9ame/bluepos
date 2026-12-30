@@ -30,6 +30,9 @@ final class ServiceIntegrationAccess
 
     public function resolve(string $service): PlatformServiceIntegration
     {
+        if ($service === 'whatsapp') {
+            throw new ApiException('TENANT_SENDER_REQUIRED', 'Resolve the verified tenant sender, not the global phone identity.', 403);
+        }
         if (! $this->mayUse($service)) {
             throw new ApiException('SERVICE_NOT_ALLOWED', 'This service is not allowed for this user and tenant.', 403);
         }
@@ -39,5 +42,34 @@ final class ServiceIntegrationAccess
         }
 
         return $row;
+    }
+
+    public function resolveWhatsapp(): array
+    {
+        if (! $this->mayUse('whatsapp')) {
+            throw new ApiException('SERVICE_NOT_ALLOWED', 'WhatsApp is not allowed for this tenant and user.', 403);
+        }
+        $row = PlatformServiceIntegration::query()->where('service', 'whatsapp')->where('enabled', true)->first();
+        $profile = $this->context->tenant()->fresh()?->integration_profiles['whatsapp'] ?? null;
+        if (! $row || ! $row->verified_at || ! $profile || ! hash_equals($profile['configuration_digest'] ?? '', hash('sha256', $row->getRawOriginal('credentials')))) {
+            throw new ApiException('TENANT_SENDER_REQUIRED', 'Verify the tenant-specific sender against the current platform credentials.', 403);
+        }
+
+        return array_replace($row->credentials, ['phone_number_id' => $profile['phone_number_id'], 'business_account_id' => $profile['business_account_id']]);
+    }
+
+    public function available(string $service): bool
+    {
+        try {
+            if ($service === 'whatsapp') {
+                $this->resolveWhatsapp();
+            } else {
+                $this->resolve($service);
+            }
+
+            return true;
+        } catch (ApiException) {
+            return false;
+        }
     }
 }

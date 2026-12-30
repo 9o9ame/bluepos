@@ -47,7 +47,7 @@ class CreatePlanAction
                 PlanLimit::query()->create([
                     'plan_id' => $plan->id,
                     'limit_key' => $limit,
-                    'value' => null,
+                    'value' => LimitCatalogue::defaultFor($limit),
                 ]);
             }
 

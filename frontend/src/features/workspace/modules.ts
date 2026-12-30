@@ -135,6 +135,10 @@ export const WORKSPACE_MODULES: WorkspaceModule[] = [
     ribbon: 'administration', status: 'ready', permission: 'attendance.view', entitlement: 'attendance_machine',
   },
   {
+    key: 'available-services', title: 'Available Services', path: '/administration/available-services',
+    ribbon: 'administration', status: 'ready', permission: 'settings.view',
+  },
+  {
     key: 'custom-query',
     title: 'Custom Query',
     path: '/tools/custom-query',
@@ -900,6 +904,7 @@ export const RIBBON_GROUPS: Record<RibbonTabId, RibbonGroupDef[]> = {
       commands: [
         { id: 'settings', label: 'Business Settings', icon: Settings, moduleKey: 'settings', permission: 'settings.view', status: 'ready', tone: 'navy' },
         { id: 'attendance-machine', label: 'Attendance Machine', icon: CalendarClock, moduleKey: 'attendance-machine', permission: 'attendance.view', entitlement: 'attendance_machine', status: 'ready', tone: 'navy' },
+        { id: 'available-services', label: 'Available Services', icon: Network, moduleKey: 'available-services', permission: 'settings.view', status: 'ready', tone: 'navy' },
       ],
     },
     {
