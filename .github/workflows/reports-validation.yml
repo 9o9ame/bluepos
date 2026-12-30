@@ -6,6 +6,10 @@ on:
     paths:
       - 'backend/app/Http/Controllers/Api/Reports/**'
       - 'backend/app/Accounting/**'
+      - 'backend/app/Platform/**'
+      - 'backend/app/Http/Controllers/Platform/PlatformServiceIntegrationController.php'
+      - 'backend/tests/Feature/PlatformServiceIntegrationTest.php'
+      - 'backend/routes/platform.php'
       - 'backend/app/Models/StockMovement.php'
       - 'backend/app/Models/StockBalance.php'
       - 'backend/app/Actions/Purchases/BuildPurchaseEffectiveSnapshotAction.php'
@@ -92,7 +96,8 @@ jobs:
             tests/Feature/NextReportsTest.php \
             tests/Feature/DailyActivitySummaryReportTest.php \
             tests/Feature/TrialBalanceReportTest.php \
-            tests/Feature/ReportHeadingTest.php
+            tests/Feature/ReportHeadingTest.php \
+            tests/Feature/PlatformServiceIntegrationTest.php
 
   reports-frontend:
     runs-on: ubuntu-latest

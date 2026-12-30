@@ -141,7 +141,7 @@ class PlatformCatalogSync
                 'code' => 'ENTERPRISE',
                 'name' => 'Enterprise',
                 'description' => 'All modules, unlimited scale',
-                'features' => FeatureCatalogue::keys(),
+                'features' => array_values(array_diff(FeatureCatalogue::keys(), ServiceIntegrationCatalogue::featureKeys())),
                 'limits' => [
                     LimitCatalogue::MAX_USERS => null,
                     LimitCatalogue::MAX_BRANCHES => null,
