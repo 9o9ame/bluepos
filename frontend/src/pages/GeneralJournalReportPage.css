@@ -34,4 +34,13 @@
 .gj-narration{font-size:11px;color:var(--ui-text-muted);padding-left:8px}
 .gj-grand{display:flex;flex-wrap:wrap;gap:20px;padding:10px;border-top:2px solid var(--ui-table-border);font-weight:800}
 @media(max-width:650px){.gj-options{height:auto;display:flex;flex-direction:column;overflow:auto}.gj-panel{min-height:450px}.gj-content{grid-template-columns:1fr;overflow:auto}.gj-types{min-height:160px}.gj-actions{width:100%}.gj-paper{padding:10px}}
-@media print{@page{size:A4 portrait;margin:10mm}body:has(.gj-preview) *{visibility:hidden!important}body:has(.gj-preview) .gj-paper,body:has(.gj-preview) .gj-paper *{visibility:visible!important}.gj-paper{margin:0;padding:0;width:100%;min-height:0;border:0;zoom:1!important;color:black;background:white}.gj-voucher-header{color:black;background:#ddd}.gj-voucher table thead{display:table-header-group}}
+
+/* A wide posted reference and narration must not create differently-sized,
+   overlapping voucher tables. Keep a shared readable paper with one scroll. */
+@media screen {
+  .gj-paper { min-width: min-content; }
+  .gj-voucher table { min-width: 850px; }
+  .gj-voucher-header { flex-wrap: wrap; overflow-wrap: anywhere; }
+  .gj-voucher td:first-child { white-space: nowrap; }
+  .gj-voucher td:nth-child(2), .gj-voucher td:nth-child(3) { min-width: 180px; overflow-wrap: anywhere; }
+}

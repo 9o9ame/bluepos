@@ -257,7 +257,7 @@ function CashBookReportPageContent() {
   }
   if (preview || cashFlow) {
     return (
-      <section className={flowPreview ? "cashbook-page cashbook-view cashbook-flow-view cashbook-flow-preview" : cashFlow ? "cashbook-page cashbook-view cashbook-flow-view" : "cashbook-page cashbook-view"}>
+      <section className={flowPreview ? "cashbook-page cashbook-view cashbook-flow-view cashbook-flow-preview special-report-view" : cashFlow ? "cashbook-page cashbook-view cashbook-flow-view special-report-view" : "cashbook-page cashbook-view special-report-view"}>
         {(!cashFlow || flowPreview) ? <ReportViewerToolbar
           ready={Boolean(report)}
           busy={reportQuery.isFetching}
@@ -290,7 +290,7 @@ function CashBookReportPageContent() {
         {!stored ? <p role="status">Report filters are not available in this browser session. Use Edit Options to select them and open the report again.</p> : null}
         {stored && reportQuery.isLoading ? <UiSkeleton label="Loading Cash Book…"/> : null}
         {reportQuery.isError ? <p role="alert">Unable to load Cash Book. Please check the selected accounts and dates.</p> : null}
-        {report ? <article className="cashbook-paper" ref={paperRef} style={{ zoom: `${flowPreview || preview ? zoom : 100}%` }}>
+        {report ? <article className={`cashbook-paper special-report-paper${cashFlow ? ' special-report-wide' : ''}`} ref={paperRef} style={{ zoom: `${flowPreview || preview ? zoom : 100}%` }}>
           <header className={cashFlow ? "cashbook-flow-print-heading" : undefined}><h2>{cashFlow ? 'Cash Flow Statement' : 'CASH BOOK'}</h2>
             <p>From: {asLabel(report.start_date)} to: {asLabel(report.end_date)}</p>
           </header>

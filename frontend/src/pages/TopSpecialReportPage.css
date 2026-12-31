@@ -26,7 +26,6 @@
 .top-special-num{text-align:right;font-variant-numeric:tabular-nums}
 @media(max-width:700px){.top-special-grid{grid-template-columns:1fr 1fr}.top-special-paper{overflow:auto;padding:12px}}
 @media(max-width:500px){.top-special-grid{grid-template-columns:1fr}}
-@media print{body:has(.top-special-view) *{visibility:hidden!important}body:has(.top-special-view) .top-special-paper,body:has(.top-special-view) .top-special-paper *{visibility:visible!important}.top-special-paper{position:absolute;left:0;top:0;width:100%;margin:0;padding:0;border:0;min-height:0;zoom:1!important}}
 
 /* Approved report selection controls: compact paired flags and date fields. */
 .top-special-flags{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:center}
@@ -36,3 +35,9 @@
 .top-special-date-row input[type="date"]{width:100%;max-width:none;height:32px;min-height:32px;padding:0 8px;box-sizing:border-box}
 .top-special-page .top-special-actions .ui-button{width:100%;height:48px;min-height:48px;padding:10px 14px;display:inline-flex;align-items:center;justify-content:center;font-size:15px;font-weight:700}
 @media(max-width:500px){.top-special-flags{grid-template-columns:1fr}.top-special-date-row{grid-template-columns:1fr}}
+
+@media screen {
+  .top-special-paper { min-width: min-content; flex: 0 0 auto; overflow: visible; }
+  .top-special-paper .top-special-num, .top-special-paper .top-special-key { white-space: nowrap; }
+  .top-special-paper .top-special-description { min-width: 160px; overflow-wrap: anywhere; }
+}

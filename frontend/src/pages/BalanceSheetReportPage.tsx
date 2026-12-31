@@ -84,7 +84,7 @@ function BalanceSheetReportPageContent() {
     const url=URL.createObjectURL(new Blob([content],{type}))
     const a=document.createElement('a');a.href=url;a.download='balance-sheet.'+format;a.click();URL.revokeObjectURL(url)
   }
-  if(preview)return <section className="bs-page bs-preview">
+  if(preview)return <section className="bs-page bs-preview special-report-view">
     <ReportViewerToolbar ready={Boolean(reportQuery.data)} busy={reportQuery.isFetching}
       search={search} onSearchChange={setSearch}
       onFind={()=>Array.from(paperRef.current?.querySelectorAll('td,th')||[])
@@ -96,7 +96,7 @@ function BalanceSheetReportPageContent() {
     {!selection && <p role="status">Report selection unavailable in this browser session. Open Selection Options and preview again.</p>}
     {reportQuery.isLoading && <UiSkeleton label="Loading Balance Sheet…"/>}
     {reportQuery.isError && <p role="alert">Unable to load Balance Sheet.</p>}
-    {reportQuery.data && <article className="bs-paper" ref={paperRef} style={{zoom:zoom+'%'}}>
+    {reportQuery.data && <article className="bs-paper special-report-paper" ref={paperRef} style={{zoom:zoom+'%'}}>
       <header><h2>BALANCE SHEET</h2><p>As on and Before {reportQuery.data.as_of_date}</p></header>
       <table><thead><tr><th>DESCRIPTION</th><th>DEBIT</th><th>CREDIT</th></tr></thead>
         <tbody>{reportQuery.data.groups.map((g,i)=><>

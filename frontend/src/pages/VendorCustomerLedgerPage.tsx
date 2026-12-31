@@ -959,11 +959,11 @@ function VendorCustomerLedgerPageContent() {
                       <thead>
                         <tr>
                           <th className="is-center">#</th>
-                          <th>Date</th>
-                          <th>Trans#</th>
-                          <th>DOC</th>
-                          {showBookNumber ? <th>Book No</th> : null}
-                          <th>Narration</th>
+                          <th className="ledger-reference">Date</th>
+                          <th className="ledger-reference">Trans#</th>
+                          <th className="ledger-reference">DOC</th>
+                          {showBookNumber ? <th className="ledger-reference">Book No</th> : null}
+                          <th className="ledger-narration">Narration</th>
                           <th className="is-num">Debit</th>
                           <th className="is-num">Credit</th>
                           <th className="is-num">Balance</th>
@@ -991,11 +991,11 @@ function VendorCustomerLedgerPageContent() {
                               ) : null}
                               <tr>
                                 <td className="is-center">{index + 1}</td>
-                                <td>{row.date}</td>
-                                <td>{row.trans_no}</td>
-                                <td>{row.doc}</td>
-                                {showBookNumber ? <td>{row.book_number ?? '—'}</td> : null}
-                                <td style={{ fontSize: `${remarksFontSize}px` }}>{narrationForRow(row)}</td>
+                                <td className="ledger-reference">{row.date}</td>
+                                <td className="ledger-reference">{row.trans_no}</td>
+                                <td className="ledger-reference">{row.doc}</td>
+                                {showBookNumber ? <td className="ledger-reference">{row.book_number ?? '—'}</td> : null}
+                                <td className="ledger-narration" style={{ fontSize: `${remarksFontSize}px` }}>{narrationForRow(row)}</td>
                                 <td className="is-num">{row.debit}</td>
                                 <td className="is-num">{row.credit}</td>
                                 <td className="is-num">

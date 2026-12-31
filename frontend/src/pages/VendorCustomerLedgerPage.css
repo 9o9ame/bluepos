@@ -449,7 +449,8 @@
 .party-ledger-preview-grid table {
   width: 100%;
   border-collapse: collapse;
-  table-layout: fixed;
+  table-layout: auto;
+  min-width: 850px;
 }
 
 .party-ledger-preview-grid th,
@@ -458,10 +459,19 @@
   border-right: 1px solid var(--ui-table-border);
   border-bottom: 1px solid var(--ui-table-border);
   color: var(--ui-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
   white-space: nowrap;
 }
+
+.party-ledger-preview-grid .ledger-narration {
+  width: 35%;
+  min-width: 180px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.party-ledger-preview-grid .ledger-reference,
+.party-ledger-preview-grid .is-num { white-space: nowrap; }
 
 .party-ledger-preview-grid th {
   position: sticky;

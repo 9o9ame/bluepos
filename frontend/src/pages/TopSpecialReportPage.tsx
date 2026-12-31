@@ -1,3 +1,4 @@
+import { topSpecialShowsContacts, topSpecialColumns, topSpecialCellValue, type TopSpecialDisplayRow } from '../features/reports/specializedReportDisplay'
 import { useReportScope } from '../features/reports/reportScope'
 import { UiDateRangePicker } from '../components/ui/UiDateRangePicker'
 import { UiSkeleton } from '../components/ui/UiSkeleton'
@@ -20,7 +21,7 @@ type Options = {
 type Kind = 'customers' | 'vendors' | 'products' | 'salespeople'
 type Selection = { kind: Kind; from: string; to: string; top: string; quantity: boolean; purchasing: boolean; format: string; categoryIds: string[]; brandIds: string[]; partyIds: string[]; area: string }
 const selectionKey = 'top-special'
-type Ranked = { rank: number; description: string; qty: string; amount: string; contact_person: string | null; cnic: string | null; contact: string | null }
+type Ranked = TopSpecialDisplayRow
 type Report = { from: string; to: string; kind: Kind; format: string; ranking: Ranked[] }
 function localDate() {
   const d = new Date()
@@ -91,6 +92,7 @@ function TopSpecialReportPageContent() {
     enabled: ready && (preview && Boolean(selection)),
   })
   const data = resultQuery.data
+  const columns = topSpecialColumns(topSpecialShowsContacts(selection, data))
   const goPreview = () => {
     savePreviewSelection<Selection>(owner, selectionKey, {
       kind, from, to, top, quantity, purchasing, format,
@@ -101,15 +103,14 @@ function TopSpecialReportPageContent() {
   const exportReport = (type: 'txt' | 'csv' | 'html') => {
     if (!data || !paperRef.current) return
     const csv = (value: string) => '"' + (/^\s*[=+@-]/.test(value) ? "'" : '') + value.replace(/"/g, '""') + '"'
-    const content = type === 'csv' ? '\uFEFF' + [['#', 'Description', 'QTY', 'Amount'], ...data.ranking.map((item) =>
-      [String(item.rank), item.description, item.qty, item.amount])].map((row) => row.map(csv).join(',')).join('\r\n')
+    const content = type === 'csv' ? '\uFEFF' + [columns.map(column => column.label), ...data.ranking.map(item => columns.map(column => topSpecialCellValue(item, column)))].map((row) => row.map(csv).join(',')).join('\r\n')
       : type === 'html' ? '<!doctype html><meta charset="utf-8">' + paperRef.current.innerHTML
       : paperRef.current.innerText
-    const url = URL.createObjectURL(new Blob([content], { type: type === 'csv' ? 'text/csv' : 'text/plain' }))
+    const url = URL.createObjectURL(new Blob([content], { type: type === 'csv' ? 'text/csv;charset=utf-8' : type === 'html' ? 'text/html;charset=utf-8' : 'text/plain;charset=utf-8' }))
     const link = document.createElement('a')
     link.href = url; link.download = 'top-special.' + type; link.click(); URL.revokeObjectURL(url)
   }
-  if (preview) return <section className="top-special-page top-special-view">
+  if (preview) return <section className="top-special-page top-special-view special-report-view">
     <ReportViewerToolbar ready={Boolean(data)} busy={resultQuery.isFetching}
       search={search} onSearchChange={setSearch}
       onFind={() => { const target = Array.from(paperRef.current?.querySelectorAll('td') || [])
@@ -123,17 +124,13 @@ function TopSpecialReportPageContent() {
     {!selection && <p role="status">Preview filters are not available in this session. Select Edit Options and open the report again.</p>}
     {selection && resultQuery.isLoading && <UiSkeleton label="Loading Top Special…"/>}
     {resultQuery.isError && <p role="alert">Unable to load Top Special report.</p>}
-    {data && <article className="top-special-paper" ref={paperRef} style={{ zoom: `${zoom}%` }}>
+    {data && <article className="top-special-paper special-report-paper" ref={paperRef} style={{ zoom: `${zoom}%` }}>
       <header><h1>TOP {selection?.top} {data.kind.toUpperCase()}</h1><p>From: {data.from} to: {data.to}</p></header>
-      <table><thead><tr><th>Sr #</th><th>DESCRIPTION</th>
-        {selection?.format === 'format1' && data.kind === 'customers' && <>
-          <th>Contact Person</th><th>CNIC</th><th>Contact</th></>}
-        <th>QTY</th><th>AMOUNT</th></tr></thead><tbody>
-        {data.ranking.map((row) => <tr key={row.rank}><td>{row.rank}</td><td>{row.description}</td>
-          {format === 'format1' && data.kind === 'customers' && <><td>{row.contact_person || '—'}</td><td>{row.cnic || '—'}</td><td>{row.contact || '—'}</td></>}
-          <td className="top-special-num">{number(row.qty)}</td>
-          <td className="top-special-num">{number(row.amount)}</td></tr>)}
-      </tbody></table>
+      <table><thead><tr>{columns.map(column => <th key={column.key} className={column.numeric ? 'top-special-num' : undefined}>{column.label}</th>)}</tr></thead>
+        <tbody>{data.ranking.map(row => <tr key={row.rank}>{columns.map(column => {
+          const value = topSpecialCellValue(row, column)
+          return <td key={column.key} className={column.numeric ? 'top-special-num' : column.key === 'description' || column.key === 'contact_person' ? 'top-special-description' : 'top-special-key'}>{column.numeric ? number(value) : value}</td>
+        })}</tr>)}</tbody></table>
       {!data.ranking.length && <p>No posted transactions match the selected period and filters.</p>}
     </article>}
   </section>

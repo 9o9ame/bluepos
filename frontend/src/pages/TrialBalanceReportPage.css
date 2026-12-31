@@ -368,11 +368,13 @@
   border-top: 0;
 }
 
-.trial-balance-account-row td:first-child {
+.trial-balance-account-label {
   display: grid;
-  grid-template-columns: minmax(70px, max-content) 1fr;
+  grid-template-columns: minmax(70px, max-content) minmax(0, 1fr);
   gap: 8px;
 }
+.trial-balance-account-label span { white-space: nowrap; }
+.trial-balance-account-label strong { min-width: 0; overflow-wrap: anywhere; }
 
 .trial-balance-account-row strong {
   font-weight: 600;
@@ -733,4 +735,16 @@
   html[data-trial-balance-print='true'] .trial-balance-preview.is-separate-pages .trial-balance-group:first-of-type {
     break-before: auto;
   }
+}
+
+/* Keep detail data cells as table cells; only the internal name/code label is a grid. */
+@media screen {
+  .trial-balance-viewer-canvas .trial-balance-result:has(.trial-balance-group) { min-width: 650px; }
+  .trial-balance-group table, .trial-balance-grand-total { table-layout: auto; min-width: 600px; }
+  .trial-balance-group th:not(:first-child), .trial-balance-group td:not(:first-child),
+  .trial-balance-grand-total td { white-space: nowrap; min-width: max-content; }
+  .trial-balance-group th:first-child, .trial-balance-group td:first-child { overflow-wrap: anywhere; }
+}
+@media print {
+  html[data-trial-balance-print='true'] .trial-balance-account-label span { white-space: normal; overflow-wrap: anywhere; }
 }

@@ -1,0 +1,114 @@
+/* Scoped to an active specialized preview, not the rest of the workspace. */
+@page bluepos-special-portrait { size: A4 portrait; margin: 10mm; }
+@page bluepos-special-landscape { size: A4 landscape; margin: 10mm; }
+
+@media print {
+  html:has(.special-report-view), body:has(.special-report-view),
+  body:has(.special-report-view) #root,
+  body:has(.special-report-view) .app-shell,
+  body:has(.special-report-view) .workspace-host,
+  body:has(.special-report-view) .workspace-host-inner,
+  body:has(.special-report-view) .special-report-view {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    width: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+  }
+  body:has(.special-report-view) .app-shell > :not(.workspace-host),
+  body:has(.special-report-view) .workspace-host-inner > :not(.special-report-view),
+  body:has(.special-report-view) .special-report-view > :not(.special-report-paper) {
+    display: none !important;
+  }
+  .special-report-view > .special-report-paper {
+    page: bluepos-special-portrait !important;
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    zoom: 1 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    color: black !important;
+    background: white !important;
+  }
+  .special-report-view > .special-report-paper.special-report-wide,
+  .special-report-view > .special-report-paper.gj-paper,
+  .special-report-view > .special-report-paper.cashbook-paper { page: bluepos-special-landscape !important; }
+  .special-report-view > .special-report-paper * {
+    visibility: visible !important;
+    color: black !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  .special-report-view > .special-report-paper .turnover-detailed-scroll,
+  .special-report-view > .special-report-paper .cashbook-flow-grid {
+    height: auto !important;
+    max-height: none !important;
+    min-width: 0 !important;
+    overflow: visible !important;
+  }
+  .special-report-view > .special-report-paper table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: auto !important;
+    font-size: 10px !important;
+    border-collapse: collapse;
+  }
+  .special-report-view > .special-report-paper table th,
+  .special-report-view > .special-report-paper table td {
+    min-width: 0 !important;
+    padding: 3px 4px !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    word-break: normal;
+    overflow: visible !important;
+    border-color: #999 !important;
+  }
+  .special-report-view > .bs-paper table td:not(:first-child),
+  .special-report-view > .bs-paper table tbody th:not(:first-child),
+  .special-report-view > .bs-paper table tfoot th:not(:first-child),
+  .special-report-view > .is-paper table td:not(:first-child),
+  .special-report-view > .is-paper table tbody th:not(:first-child),
+  .special-report-view > .is-paper table tfoot th:not(:first-child),
+  .special-report-view > .gj-paper td:nth-last-child(-n+2),
+  .special-report-view > .gj-paper tfoot th:nth-last-child(-n+2),
+  .special-report-view > .cashbook-paper:not(.special-report-wide) .cashbook-money,
+  .special-report-view > .cashbook-paper:not(.special-report-wide) .cashbook-entries td:nth-child(2),
+  .special-report-view > .cashbook-paper:not(.special-report-wide) .cashbook-entries td:nth-child(3),
+  .special-report-view > .top-special-paper td.top-special-num,
+  .special-report-view > .turnover-paper:not(.special-report-wide) td:not(:first-child),
+  .special-report-view > .turnover-paper:not(.special-report-wide) tfoot th:not(:first-child) {
+    white-space: nowrap !important;
+    overflow-wrap: normal;
+  }
+  /* Wide formats allocate more width to populated amount columns. Long values
+     may wrap as a fallback instead of clipping past the landscape paper. */
+  .special-report-view > .special-report-wide table { table-layout: auto !important; font-size: 9px !important; }
+  .special-report-view > .special-report-wide table td,
+  .special-report-view > .special-report-wide table th { padding: 2px 3px !important; }
+  .special-report-view > .cashbook-paper:not(.special-report-wide) .cashbook-entries td:first-child { overflow-wrap: normal; }
+  .special-report-view > .special-report-paper table thead { display: table-header-group; }
+  .special-report-view > .special-report-paper table tfoot { display: table-row-group; }
+  .special-report-view > .special-report-paper table thead th,
+  .special-report-view > .special-report-paper table tfoot th,
+  .special-report-view > .special-report-paper table tfoot td { background: #eee !important; position: static !important; }
+  .special-report-view > .special-report-paper table tr { break-inside: avoid; page-break-inside: avoid; }
+  .special-report-view > .special-report-paper header,
+  .special-report-view > .special-report-paper h1,
+  .special-report-view > .special-report-paper h2 { break-after: avoid; }
+  .special-report-view > .gj-paper .gj-voucher-header { background: #eee !important; flex-wrap: wrap; break-after: avoid; }
+  .special-report-view > .gj-paper .gj-grand span { white-space: nowrap; }
+  .special-report-view > .gj-paper .gj-voucher { break-inside: auto; page-break-inside: auto; }
+  .special-report-view > .special-report-paper .cashbook-flow-print-heading { display: block !important; }
+}

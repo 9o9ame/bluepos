@@ -18,6 +18,7 @@ import './appearance.css'
 import './motion.css'
 import './density.css'
 import './density-shell.css'
+import './pages/SpecializedReportPrint.css'
 
 applyAppDisplayMode()
 

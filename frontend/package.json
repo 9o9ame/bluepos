@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "ui:check": "node scripts/ui-design-check.mjs && node --experimental-strip-types --test scripts/popup-geometry-check.mjs scripts/report-cache-scope-check.mjs",
+    "ui:check": "node scripts/ui-design-check.mjs && node --experimental-strip-types --test scripts/popup-geometry-check.mjs scripts/report-cache-scope-check.mjs scripts/specialized-report-display-check.mjs",
     "ui:navigation-check": "node scripts/workspace-navigation-check.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",

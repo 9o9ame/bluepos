@@ -123,7 +123,7 @@ function TotalTurnoverReportPageContent() {
     const url=URL.createObjectURL(new Blob([txt],{type:kind==='csv'?'text/csv;charset=utf-8':kind==='html'?'text/html;charset=utf-8':'text/plain;charset=utf-8'}))
     const a=document.createElement('a');a.href=url;a.download='total-turnover.'+kind;a.click();URL.revokeObjectURL(url)
   }
-  if(preview) return <section className="turnover-page turnover-preview">
+  if(preview) return <section className="turnover-page turnover-preview special-report-view">
     <ReportViewerToolbar ready={Boolean(data)} busy={resultQuery.isFetching} search={search}
       onSearchChange={setSearch} onFind={()=>Array.from(paperRef.current?.querySelectorAll('td') || []).find(x=>x.textContent?.toLowerCase().includes(search.toLowerCase()))?.scrollIntoView({block:'center'})}
       zoom={zoom} onZoomChange={setZoom} onPrint={()=>window.print()}
@@ -133,7 +133,7 @@ function TotalTurnoverReportPageContent() {
     {!selection && <p role="status">Report selection is not available in this browser session. Use Edit Options to select dates and filters, then open the preview again.</p>}
     {selection && resultQuery.isLoading && <UiSkeleton label="Loading turnover…"/>}
     {resultQuery.isError && <p role="alert">Unable to load turnover report.</p>}
-    {data && <article ref={paperRef} className={`turnover-paper ${mode === 'detailed' ? 'turnover-paper--detailed' : ''}`} style={{zoom:zoom+'%'}}>
+    {data && <article ref={paperRef} className={`turnover-paper special-report-paper ${mode === 'detailed' ? 'turnover-paper--detailed special-report-wide' : ''}`} style={{zoom:zoom+'%'}}>
       <header><strong>{session?.tenant.name}</strong>
         <p>{session?.branch.code} / {session?.branch.name}</p><h1>PARTIES, PRODUCT WISE (RECEIVABLE &amp; PAYABLE SUMMARY WITH TURNOVER)</h1>
         <p>From {data.from} to {data.to}</p></header>

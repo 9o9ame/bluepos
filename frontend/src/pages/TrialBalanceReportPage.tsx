@@ -89,8 +89,10 @@ function AccountRow({ row }: { row: TrialBalanceRow }) {
   return (
     <tr className="trial-balance-account-row">
       <td>
-        <span>{row.account.code}</span>
-        <strong>{row.account.name}</strong>
+        <div className="trial-balance-account-label">
+          <span>{row.account.code}</span>
+          <strong>{row.account.name}</strong>
+        </div>
       </td>
       <td>{amount(row.debit)}</td>
       <td>{amount(row.credit)}</td>

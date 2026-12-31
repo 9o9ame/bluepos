@@ -1,3 +1,4 @@
+import { formatJournalAmount } from '../features/reports/specializedReportDisplay'
 import { useReportScope } from '../features/reports/reportScope'
 import { UiDateRangePicker } from '../components/ui/UiDateRangePicker'
 import { UiSkeleton } from '../components/ui/UiSkeleton'
@@ -23,7 +24,7 @@ type Entry = {ulid:string;voucher_number:string|null;document_type:string;entry_
 type Result = {from:string;to:string;print_format:Selection['print_format'];entries:Entry[];has_more:boolean;totals:{debit:string;credit:string;difference:string};note:string|null}
 const key='general-journal:preview'
 const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
-const amt=(v:string)=>/^0(?:\.0+)?$/.test(v)?'—':v.replace(/\B(?=(\d{3})+(?!\d))/g,',')
+const amt = formatJournalAmount
 const label=(v:string)=>v.replace(/_/g,' ').toUpperCase()
 export function GeneralJournalReportPage() {
   const { owner } = useReportScope()
@@ -79,7 +80,7 @@ function GeneralJournalReportPageContent() {
     const url=URL.createObjectURL(new Blob([content],{type:format==='csv'?'text/csv;charset=utf-8':format==='html'?'text/html;charset=utf-8':'text/plain;charset=utf-8'}))
     const a=document.createElement('a');a.href=url;a.download='general-journal.'+format;a.click();URL.revokeObjectURL(url)
   }
-  if(preview)return <section className="gj-page gj-preview">
+  if(preview)return <section className="gj-page gj-preview special-report-view">
     <ReportViewerToolbar ready={Boolean(report.data)} busy={report.isFetching} search={search}
       onSearchChange={setSearch} onFind={()=>Array.from(paperRef.current?.querySelectorAll('td,th')||[])
         .find(x=>x.textContent?.toLowerCase().includes(search.toLowerCase()))?.scrollIntoView({block:'center'})}
@@ -90,7 +91,7 @@ function GeneralJournalReportPageContent() {
     {!selected&&<p role="status">Selection unavailable; open report options and preview again.</p>}
     {report.isLoading&&<UiSkeleton label="Loading General Journal…"/>}
     {report.isError&&<p role="alert">Unable to load General Journal.</p>}
-    {report.data&&<article className="gj-paper" ref={paperRef} style={{zoom:zoom+'%'}}>
+    {report.data&&<article className="gj-paper special-report-paper" ref={paperRef} style={{zoom:zoom+'%'}}>
       <header><h2>GENERAL JOURNAL VIEW</h2><p>From {report.data.from} to {report.data.to}</p></header>
       {report.data.entries.length===0&&<p>No posted journal entries match these filters.</p>}
       {report.data.entries.map(entry=><section className="gj-voucher" key={entry.ulid}>

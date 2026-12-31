@@ -64,7 +64,7 @@ function IncomeStatementReportPageContent() {
     const url=URL.createObjectURL(new Blob([content],{type:format==='html'?'text/html':format==='csv'?'text/csv':'text/plain'}))
     const link=document.createElement('a');link.href=url;link.download='income-statement.'+format;link.click();URL.revokeObjectURL(url)
   }
-  if(preview) return <section className="is-page is-preview">
+  if(preview) return <section className="is-page is-preview special-report-view">
     <ReportViewerToolbar ready={Boolean(report.data)} busy={report.isFetching} search={search}
       onSearchChange={setSearch} zoom={zoom} onZoomChange={setZoom}
       onFind={()=>Array.from(paperRef.current?.querySelectorAll('td,th')||[])
@@ -76,7 +76,7 @@ function IncomeStatementReportPageContent() {
     {!selection&&<p role="status">Selection unavailable. Open Income Statement options and preview again.</p>}
     {report.isLoading&&<UiSkeleton label="Loading Income Statement…"/>}
     {report.isError&&<p role="alert">Unable to load Income Statement.</p>}
-    {report.data&&<article ref={paperRef} className="is-paper" style={{zoom:zoom+'%'}}>
+    {report.data&&<article ref={paperRef} className="is-paper special-report-paper" style={{zoom:zoom+'%'}}>
       <header><h1>INCOME STATEMENT</h1><p>As on and Before {report.data.as_of_date}</p></header>
       <table><thead><tr><th>PARTICULARS</th><th>AMOUNT</th><th>RUNNING TOTAL</th></tr></thead>
         <tbody>{report.data.sections.map((section,index)=><>
