@@ -189,7 +189,7 @@ final class SalesmanCommissionReportTest extends TestCase
         $newSale = $this->postJson('/api/sales', [
             'sale_date' => $today, 'salesman_ulid' => $salesman, 'invoice_discount_amount' => '20.0000',
             'items' => [['product_ulid' => $alpha, 'quantity' => '2']],
-        ], ['Idempotency-Key' => 'commission-new-rate-sale'])->assertCreated()->json('ulid');
+        ], ['Idempotency-Key' => 'commission-new-rate-sale'])->assertCreated()->assertJsonPath('grand_total', '210.0000')->json('ulid');
         $this->assertSame('10.00000000', Sale::query()->where('ulid', $newSale)->firstOrFail()->commission_percent);
         $line = $this->getJson('/api/sales/'.$newSale.'/returnable-lines')->assertOk()->json('data.0.sale_item_ulid');
 
@@ -201,12 +201,24 @@ final class SalesmanCommissionReportTest extends TestCase
         ])->assertCreated()->json('ulid');
         $this->postJson('/api/sales-returns/'.$returned.'/lines', ['sale_item_ulid' => $line, 'quantity' => '1'])->assertCreated();
         $this->getJson($todayUrl)->assertOk()->assertJsonPath('meta.totals.commission_amount', '18.5000'); // Draft excluded.
-        $this->postJson('/api/sales-returns/'.$returned.'/post')->assertOk()->assertJsonPath('grand_total', '115.0000');
-        $this->getJson($todayUrl)->assertOk()->assertJsonPath('meta.totals.commission_amount', '8.5000');
+        // Return accounting allocates 10 of the original invoice discount:
+        // gross 100 - posted header discount 10 + tax 15 = 105; commission
+        // basis 90, not the pre-invoice-discount line total of 100.
+        $this->postJson('/api/sales-returns/'.$returned.'/post')->assertOk()
+            ->assertJsonPath('discount_amount', '10.0000')->assertJsonPath('tax_amount', '15.0000')
+            ->assertJsonPath('grand_total', '105.0000');
+        $partial = $this->getJson($todayUrl)->assertOk()
+            ->assertJsonPath('meta.totals.net_sale_amount', '100.0000')
+            ->assertJsonPath('meta.totals.commission_amount', '9.5000');
+        $returnRow = collect($partial->json('data'))->firstWhere('document_type', 'sale_return');
+        $this->assertSame('-90.0000', $returnRow['net_sale_amount']);
+        $this->assertSame('-9.0000', $returnRow['commission_amount']);
         $this->patchJson('/api/sales-returns/'.$returned.'/amend', [
             'revision_reason' => 'Correct actual quantity returned',
             'lines' => [['sale_item_ulid' => $line, 'quantity' => '2']],
-        ], ['Idempotency-Key' => 'commission-net-return-amend'])->assertOk()->assertJsonPath('grand_total', '230.0000');
+        ], ['Idempotency-Key' => 'commission-net-return-amend'])->assertOk()
+            ->assertJsonPath('discount_amount', '20.0000')->assertJsonPath('tax_amount', '30.0000')
+            ->assertJsonPath('grand_total', '210.0000');
 
         // General returns have no verified originating salesman sale and are excluded.
         $customer = $this->postJson('/api/parties', [
@@ -223,18 +235,18 @@ final class SalesmanCommissionReportTest extends TestCase
 
         $journalCount = JournalEntry::query()->count();
         $result = $this->getJson($todayUrl)->assertOk()
-            ->assertJsonPath('meta.totals.net_sale_amount', '-10.0000')
-            ->assertJsonPath('meta.totals.commission_amount', '-1.5000')
+            ->assertJsonPath('meta.totals.net_sale_amount', '10.0000')
+            ->assertJsonPath('meta.totals.commission_amount', '0.5000')
             ->assertJsonPath('meta.excluded_unlinked_returns', 1)
             ->assertJsonPath('meta.totals.unavailable_commission_lines', 0);
         $this->assertNoInternalIds($result->json());
         $this->getJson($this->period($yesterday, $today))->assertOk()
-            ->assertJsonPath('meta.totals.net_sale_amount', '197.0000')
-            ->assertJsonPath('meta.totals.commission_amount', '8.8500');
+            ->assertJsonPath('meta.totals.net_sale_amount', '217.0000')
+            ->assertJsonPath('meta.totals.commission_amount', '10.8500');
         $this->assertSame($journalCount, JournalEntry::query()->count());
 
         $this->setRate($salesman, null);
-        $this->getJson($todayUrl)->assertOk()->assertJsonPath('meta.totals.commission_amount', '-1.5000');
+        $this->getJson($todayUrl)->assertOk()->assertJsonPath('meta.totals.commission_amount', '0.5000');
     }
 
     public function test_rate_configuration_is_validated_audited_and_financial_permission_gated(): void

@@ -227,25 +227,26 @@ final class StockActivityBetweenDatesReportTest extends TestCase
         $this->getJson($todayUrl.'&q=Reconciled%20Beta')->assertOk()
             ->assertJsonPath('data.0.sales', '0.000000')->assertJsonPath('data.0.sale_value', '0.0000');
 
-        $freshSale = $this->postJson('/api/sales', ['sale_date' => $today,
+        $freshSale = $this->postJson('/api/sales', ['sale_date' => $today, 'invoice_discount_amount' => '20.0000',
             'items' => [['product_ulid' => $alpha->ulid, 'quantity' => '2']],
         ], ['Idempotency-Key' => 'reconciled-return-sale'])->assertCreated()->json('ulid');
         $saleItem = $this->getJson('/api/sales/'.$freshSale.'/returnable-lines')->assertOk()->json('data.0.sale_item_ulid');
         $return = $this->postJson('/api/sales-returns', ['sale_ulid' => $freshSale],
             ['Idempotency-Key' => 'reconciled-return'])->assertCreated()->json('ulid');
         $this->postJson('/api/sales-returns/'.$return.'/lines', ['sale_item_ulid' => $saleItem, 'quantity' => '1'])->assertCreated();
-        $this->postJson('/api/sales-returns/'.$return.'/post')->assertOk();
+        $this->postJson('/api/sales-returns/'.$return.'/post')->assertOk()
+            ->assertJsonPath('discount_amount', '10.0000')->assertJsonPath('grand_total', '90.0000');
         $this->getJson($todayUrl.'&q=Reconciled%20Alpha')->assertOk()
-            ->assertJsonPath('data.0.sale_value', '290.0000')
-            ->assertJsonPath('data.0.sale_return_value', '100.0000')
-            ->assertJsonPath('data.0.net_sale_value', '190.0000');
+            ->assertJsonPath('data.0.sale_value', '270.0000')
+            ->assertJsonPath('data.0.sale_return_value', '90.0000')
+            ->assertJsonPath('data.0.net_sale_value', '180.0000');
         $this->patchJson('/api/sales-returns/'.$return.'/amend', [
             'revision_reason' => 'Returned quantity correction',
             'lines' => [['sale_item_ulid' => $saleItem, 'quantity' => '2']],
-        ], ['Idempotency-Key' => 'reconciled-return-amend'])->assertOk()->assertJsonPath('grand_total','200.0000');
+        ], ['Idempotency-Key' => 'reconciled-return-amend'])->assertOk()->assertJsonPath('grand_total','180.0000')->assertJsonPath('discount_amount', '20.0000');
         $this->getJson($todayUrl.'&q=Reconciled%20Alpha')->assertOk()
-            ->assertJsonPath('data.0.sale_value', '290.0000')
-            ->assertJsonPath('data.0.sale_return_value', '200.0000')
+            ->assertJsonPath('data.0.sale_value', '270.0000')
+            ->assertJsonPath('data.0.sale_return_value', '180.0000')
             ->assertJsonPath('data.0.net_sale_value', '90.0000');
 
         $this->restrictCurrentMembershipWithoutPermission('reports.accounting');

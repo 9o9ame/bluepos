@@ -220,7 +220,9 @@ final class SalesmanCommissionReportController extends Controller
                 $commission = bcsub($cumulativeCommission, $previousCommission, 4);
                 $previousCommission = $cumulativeCommission;
             }
-            $rawAmount = $amount === null ? null : bcsub((string) $item['line_total'], (string) $item['tax_amount'], 4);
+            $rawAmount = $amount === null ? null : ($kind === 'sale_return'
+                ? bcsub((string) $item['gross_amount'], (string) $item['discount_amount'], 4)
+                : bcsub((string) $item['line_total'], (string) $item['tax_amount'], 4));
             $rows[] = [
                 'document_ulid' => $document->ulid,
                 'line_ulid' => $line['ulid'],

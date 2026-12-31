@@ -190,6 +190,12 @@ final class PostedStockTradeValues
         $netLines = '0.0000';
         $positive = [];
         $positiveTotal = '0.0000';
+        // Sale-return posting calculates totals from line gross/discount/tax,
+        // then adds the actual proportional original invoice discount to its
+        // header discount. Unlike Sale, a return has no separate header field.
+        $returnGross = '0.0000';
+        $returnLineDiscount = '0.0000';
+        $returnTax = '0.0000';
         foreach (is_array($items) ? $items : [] as $item) {
             $product = $item['product']['ulid'] ?? null;
             $ulid = $item['ulid'] ?? null;
@@ -212,6 +218,21 @@ final class PostedStockTradeValues
             if (! is_string($product) || $product === '') throw new ApiException('REPORT_SOURCE_INCOMPLETE', 'A posted source line has no reliable product reference.', 422);
             if (is_string($ulid)) { if (isset($seen[$ulid])) $valid = false; $seen[$ulid] = true; }
             $amount = $total !== null && $tax !== null && $furtherTax !== null ? bcsub(bcsub($total, $tax, 4),$furtherTax,4) : null;
+            if ($kind === 'sale_return') {
+                $gross = $this->decimal($item['gross_amount'] ?? null, 4);
+                $lineDiscount = $this->decimal($item['discount_amount'] ?? null, 4);
+                if ($gross === null || $lineDiscount === null || $tax === null) {
+                    $valid = false;
+                    $amount = null;
+                } else {
+                    // Match RecalculateSaleReturnTotalsAction::calculateTotals;
+                    // independently prorated line_total can round differently.
+                    $amount = bcsub($gross, $lineDiscount, 4);
+                    $returnGross = bcadd($returnGross, $gross, 4);
+                    $returnLineDiscount = bcadd($returnLineDiscount, $lineDiscount, 4);
+                    $returnTax = bcadd($returnTax, $tax, 4);
+                }
+            }
             if ($amount !== null && bccomp($amount, '0', 4) < 0) $valid = false;
             $index = count($lines);
             $lines[] = ['product' => $product, 'ulid' => is_string($ulid) ? $ulid : '', 'qty' => $qty ?? '0.000000', 'amount' => $amount, 'raw_stock_value' => $rawStockValue];
@@ -229,6 +250,18 @@ final class PostedStockTradeValues
         $tax = $this->decimal($snapshot['tax_amount'] ?? null, 4);
         $grand = $this->decimal($snapshot['grand_total'] ?? null, 4);
         if (in_array(null, [$subtotal, $discount, $invoiceDiscount, $tax, $grand], true)) $valid = false;
+        if ($valid && $kind === 'sale_return') {
+            // Separate the posted combined header discount into line and
+            // invoice portions, without recalculating from today's sale data.
+            if (bccomp($returnGross, $subtotal, 4) !== 0
+                || bccomp($returnTax, $tax, 4) !== 0
+                || bccomp($discount, $returnLineDiscount, 4) < 0) {
+                $valid = false;
+            } else {
+                $invoiceDiscount = bcsub($discount, $returnLineDiscount, 4);
+                $discount = $returnLineDiscount;
+            }
+        }
         $net = $valid ? bcsub(bcsub($subtotal, $discount, 4), $invoiceDiscount, 4) : '0.0000';
         // Purchases intentionally report product line value, not the invoice
         // header freight/loading/charges/other discount/trade offer/tax.
@@ -248,7 +281,7 @@ final class PostedStockTradeValues
         }
         $difference = bcsub($net, $netLines, 4);
         if ($valid && bccomp($difference, '0', 4) !== 0) {
-            if ($kind !== 'sale' || bccomp($netLines, bcsub($subtotal, $discount, 4), 4) !== 0 || $positive === []) {
+            if (! in_array($kind, ['sale', 'sale_return'], true) || bccomp($netLines, bcsub($subtotal, $discount, 4), 4) !== 0 || $positive === []) {
                 $valid = false;
             } else {
                 $remaining = $difference;

@@ -92,6 +92,8 @@ jobs:
           cp .env.example .env
           php artisan key:generate --force
           php artisan migrate --env=testing --force
+      - name: Salesman commission and posted stock trade values regression
+        run: php artisan test tests/Feature/SalesmanCommissionReportTest.php tests/Feature/StockActivityBetweenDatesReportTest.php
       - name: Bulk import progress, replay and tenant isolation regression
         run: php artisan test tests/Feature/PlatformTenantImportTest.php
       - name: Attendance setup and sync regression
@@ -103,7 +105,6 @@ jobs:
             tests/Feature/DeadStockReportTest.php \
             tests/Feature/PurchaseExpiryReferenceReportTest.php \
             tests/Feature/ProductGlGridReportTest.php \
-            tests/Feature/StockActivityBetweenDatesReportTest.php \
             tests/Feature/ProductDailyReportsTest.php \
             tests/Feature/OutstandingBalancesReportTest.php \
             tests/Feature/InvoiceVoucherAllocationTest.php \
@@ -112,7 +113,6 @@ jobs:
             tests/Feature/CollectSalePaymentTest.php \
             tests/Feature/PurchasePaymentTest.php \
             tests/Feature/InactiveCustomersReportTest.php \
-            tests/Feature/SalesmanCommissionReportTest.php \
             tests/Feature/SaleDiscountTaxTest.php \
             tests/Feature/SaleAmendmentTest.php \
             tests/Feature/SaleReturnAmendmentTest.php \
