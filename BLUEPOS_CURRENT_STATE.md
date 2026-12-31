@@ -1,3 +1,11 @@
+## 2026-12-31 — RR-11 immutable lot audit and projection repair (pilot Stage D)
+
+- Definition → Batch & Expiry Setup exposes independent replay/check and reasoned, authorized repair of verified lot projection quantities and missing rows only. Immutable activation, ordered movements, effective revision and per-source return provenance replayed; zero-net source-only corrections netted before physical nonnegative check. Stale fingerprints refused under tenant stock advisory lock.
+- No new table or column; one reversible partial index for efficient missing-evidence guard. Aggregate stock/value, average cost, original movements and GL unchanged. Missing activation markers, corrupt/orphan evidence, identity/aggregate mismatch fail closed. Existing activated positions remain protected even with pilot activation disabled.
+- New activation stays OFF. User-specific populated/browser, physical barcode/lot and concurrent posting acceptance remain; unsupported source changes and conflicting expiry labels still guarded. See [pilot restrictions and local migration](BLUEPOS_LOT_INVENTORY.md).
+
+---
+
 ## 2026-12-31 — RR-11 verified return revisions (pilot Stage C2b)
 
 - Effective return cap now uses latest revision snapshots for ordinary customer returns. Verified return amendments preserve original source movement and lot identity, signed source caps and physical lot net changes; duplicate source rows refused.

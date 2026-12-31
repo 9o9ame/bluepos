@@ -65,9 +65,11 @@ class ProductLotTrackingTest extends TestCase
         $this->assertSame(2, StockMovement::query()->count());
         $this->patchJson('/api/products/'.$product->ulid, ['track_expiry' => false])->assertStatus(422);
 
+        $this->getJson($route.'/audit')->assertOk()->assertJsonPath('status','clean');
         $this->postJson('/api/auth/logout')->assertOk();
         $this->signInOwner('lot-other')->assertOk();
         $this->getJson($route)->assertNotFound();
+        $this->getJson($route.'/audit')->assertNotFound();
         $this->getJson('/api/reports/products/expiry-stock?horizon_days=30&include_expired=1')
             ->assertOk()->assertJsonCount(0, 'data');
     }
@@ -152,6 +154,7 @@ class ProductLotTrackingTest extends TestCase
             $this->assertSame('LOT_OPERATION_UNSUPPORTED', $e->errorKey);
         }
         $this->getJson($route)->assertOk()->assertJsonPath('quantity','8.000000');
+        $this->getJson($route.'/audit')->assertOk()->assertJsonPath('status','clean');
     }
 
     public function test_partial_multi_lot_and_verified_general_returns_with_source_caps_and_draft_revalidation(): void
@@ -272,6 +275,7 @@ class ProductLotTrackingTest extends TestCase
         $this->assertTrue($out->lot_allocations['entries'][0]['general_return']);
         $this->assertSame('1.000000',(string) $physical->fresh()->quantity);
         $this->getJson($route)->assertOk()->assertJsonPath('quantity','9.000000');
+        $this->getJson($route.'/audit')->assertOk()->assertJsonPath('status','clean');
     }
 
     public function test_original_documents_amended_after_return_draft_cannot_be_posted(): void
@@ -411,6 +415,7 @@ class ProductLotTrackingTest extends TestCase
         $this->postJson('/api/inventory/stock-takes/'.$second.'/post')->assertOk()->assertJsonPath('lines.0.variance_quantity','-2.000000');
         $this->getJson($route)->assertOk()->assertJsonPath('quantity','3.000000');
         $this->assertSame('30.0000',(string) $balance->fresh()->stock_value);
+        $this->getJson($route.'/audit')->assertOk()->assertJsonPath('status','clean');
     }
 
     public function test_activated_purchase_revisions_preserve_lot_identity_and_value_corrections(): void
@@ -462,6 +467,7 @@ class ProductLotTrackingTest extends TestCase
         $amend('purchase-downstream',$after)->assertStatus(409)->assertJsonPath('error.key','PURCHASE_AMENDMENT_STOCK_ALREADY_MOVED');
         $this->getJson($route)->assertOk()->assertJsonPath('quantity','5.000000')->assertJsonPath('lots.0.batch_number','CORRECTED');
         $this->assertSame($originalEvidence,$original->fresh()->lot_allocations);
+        $this->getJson($route.'/audit')->assertOk()->assertJsonPath('status','clean');
     }
 
     public function test_activated_adjustment_revisions_use_effective_signed_lots_and_restore_original_withdrawal(): void
@@ -525,6 +531,7 @@ class ProductLotTrackingTest extends TestCase
         $this->assertSame(3,StockMovement::query()->where('reference_ulid',$adjustment)->count());
         $this->assertSame($originalEvidence,$original->fresh()->lot_allocations);
         $this->assertSame('60.0000',(string) $balance->fresh()->stock_value);
+        $this->getJson($route.'/audit')->assertOk()->assertJsonPath('status','clean');
     }
 
     public function test_activated_sale_revisions_restore_original_lots_and_require_verified_effective_selection(): void
@@ -579,6 +586,7 @@ class ProductLotTrackingTest extends TestCase
         $amend('sale-lot-unchanged',$item,null)->assertOk()->assertJsonPath('revision_number',3);
         $this->assertSame(3,StockMovement::query()->where('reference_ulid',$sale)->count());
         $this->postJson('/api/sales-returns',['sale_ulid'=>$sale],$this->idem('amended-sale-link-return'))->assertStatus(409);
+        $this->getJson($route.'/audit')->assertOk()->assertJsonPath('status','clean');
     }
 
     public function test_linked_sale_return_revision_reconciles_actual_source_caps_and_effective_quantities(): void
@@ -632,6 +640,7 @@ class ProductLotTrackingTest extends TestCase
         $this->postJson('/api/sales-returns/'.$third.'/lines',['sale_item_ulid'=>$source,'quantity'=>'4','lot_inputs'=>$lotInput([$a('1'),$b('3')])])->assertCreated();
         $this->postJson('/api/sales-returns/'.$third.'/post')->assertOk();
         $this->getJson($route)->assertOk()->assertJsonPath('quantity','8.000000');
+        $this->getJson($route.'/audit')->assertOk()->assertJsonPath('status','clean');
     }
 
     public function test_purchase_return_revision_restores_exact_source_and_general_returns_have_no_fabricated_source(): void
@@ -710,6 +719,7 @@ class ProductLotTrackingTest extends TestCase
         $reclass=StockMovement::query()->where('reference_ulid',$general)->where('movement_type',StockMovementType::LotReclassification->value)->sole();
         $this->assertSame('0.000000',(string)$reclass->quantity);
         $this->assertSame('0.000000',(string) ProductBatch::query()->where('batch_number','D')->sole()->quantity);
+        $this->getJson($route.'/audit')->assertOk()->assertJsonPath('status','clean');
     }
 
     public function test_source_only_return_revision_reattributes_same_lot_without_transient_negative_stock(): void
@@ -747,6 +757,135 @@ class ProductLotTrackingTest extends TestCase
         $remaining=collect($this->getJson('/api/sales/'.$sale.'/returnable-lines')->assertOk()->json('data'))->keyBy('sale_item_ulid');
         $this->assertSame('1.000000',$remaining[$first]['remaining_returnable_quantity']);
         $this->assertSame('0.000000',$remaining[$second]['remaining_returnable_quantity']);
+        $this->getJson($route.'/audit')->assertOk()->assertJsonPath('status','clean');
+    }
+
+    public function test_lot_projection_repair_replays_exact_evidence_without_touching_aggregate_or_finance(): void
+    {
+        $this->signInOwner('lot-audit-repair')->assertOk();
+        $this->purchaseClearing(); config(['inventory.lot_activation_enabled'=>true]);
+        $product=$this->product(); $route='/api/inventory/products/'.$product->ulid.'/lots';
+        $this->getJson($route.'/audit')->assertOk()->assertJsonPath('status','not_active');
+        $this->postJson($route.'/activate',['expected_last_movement_ulid'=>null,'physical_count_verified'=>true,
+            'reason'=>'Verified empty baseline','lots'=>[]],$this->idem('audit-active'))->assertOk();
+        $supplier=$this->postJson('/api/suppliers',['code'=>'AUDIT-SUP','name'=>'Audit Supplier'])->assertCreated()->json('ulid');
+        $expiry=now()->addDays(15)->toDateString();
+        $this->purchase($product,$supplier,'A',$expiry,'3');
+        $this->purchase($product,$supplier,'B',$expiry,'4');
+        $clean=$this->getJson($route.'/audit')->assertOk()->assertJsonPath('status','clean')->assertJsonPath('ledger_quantity','7.000000');
+        $this->assertNoInternalIds($clean->json());
+        $a=ProductBatch::query()->where('batch_number','A')->sole(); $b=ProductBatch::query()->where('batch_number','B')->sole();
+        // Equal-total drift would evade an aggregate-only check.
+        $a->update(['quantity'=>'4']);$b->update(['quantity'=>'3']);
+        $drift=$this->getJson($route.'/audit')->assertOk()->assertJsonPath('status','drift')->assertJsonCount(2,'changes');
+        $stale=$drift->json('fingerprint');
+        $this->purchase($product,$supplier,'A',$expiry,'1');
+        $this->postJson($route.'/repair',['expected_fingerprint'=>$stale,'reason'=>'Rebuild stale projection'])->assertStatus(409)->assertJsonPath('error.key','LOT_AUDIT_STALE');
+        $this->assertSame('5.000000',(string)$a->fresh()->quantity);
+        // Missing row can be recreated from exact immutable public ID and identity.
+        $missingUlid=$b->ulid;
+        \Illuminate\Support\Facades\DB::table('product_batches')->where('id',$b->id)->delete();
+        $fresh=$this->getJson($route.'/audit')->assertOk()->assertJsonPath('status','drift')->assertJsonCount(2,'changes');
+        $this->assertNull(collect($fresh->json('changes'))->firstWhere('lot_ulid',$missingUlid)['current_quantity']);
+        $balance=StockBalance::query()->where('product_id',$product->id)->sole();
+        $stock=$balance->getRawOriginal();
+        $movements=StockMovement::query()->where('product_id',$product->id)->orderBy('id')->get()->map(fn($row)=>$row->getRawOriginal())->all();
+        $journals=JournalEntry::query()->count();
+        config(['inventory.lot_activation_enabled'=>false]);
+        $this->postJson($route.'/repair',['expected_fingerprint'=>$fresh->json('fingerprint'),'reason'=>'Verified evidence projection rebuild'])
+            ->assertOk()->assertJsonPath('status','clean')->assertJsonPath('corrected_lots',2);
+        $this->assertSame('4.000000',(string)$a->fresh()->quantity);
+        $restored=ProductBatch::query()->where('ulid',$missingUlid)->sole();
+        $this->assertSame('4.000000',(string)$restored->quantity);
+        $this->assertSame('B',$restored->batch_number);
+        $this->assertSame($stock,$balance->fresh()->getRawOriginal());
+        $this->assertSame($movements,StockMovement::query()->where('product_id',$product->id)->orderBy('id')->get()->map(fn($row)=>$row->getRawOriginal())->all());
+        $this->assertSame($journals,JournalEntry::query()->count());
+        $this->assertDatabaseHas('audit_logs',['event'=>'INVENTORY_LOT_PROJECTION_REPAIRED','resource_ulid'=>$product->ulid]);
+        $this->getJson($route.'/audit')->assertOk()->assertJsonPath('status','clean');
+        // Tenant-wide legacy recalc cannot revalue an activated position from
+        // rounded average cost. Its own historical valuation stays separate.
+        $balance->fresh()->update(['stock_value'=>'80.0001']);
+        $this->postJson('/api/inventory/stock/recalculate')->assertOk();
+        $this->assertSame('80.0001',(string)$balance->fresh()->stock_value);
+        $a->update(['quantity'=>'3']);
+        $drift=$this->getJson($route.'/audit')->assertOk()->assertJsonPath('status','drift');
+        $this->restrictCurrentMembershipWithoutPermission('inventory.adjust');
+        $this->getJson($route.'/audit')->assertOk();
+        $this->postJson($route.'/repair',['expected_fingerprint'=>$drift->json('fingerprint'),'reason'=>'Unauthorized repair'])->assertForbidden();
+        $this->assertSame('3.000000',(string)$a->fresh()->quantity);
+    }
+
+    public function test_lot_audit_refuses_missing_activation_aggregate_and_corrupt_source_evidence(): void
+    {
+        $this->signInOwner('lot-audit-corrupt')->assertOk();
+        $this->purchaseClearing(); config(['inventory.lot_activation_enabled'=>true]);
+        $product=$this->product(); $route='/api/inventory/products/'.$product->ulid.'/lots';
+        $context=app(TenantContext::class);
+        $this->postJson($route.'/activate',['expected_last_movement_ulid'=>null,'physical_count_verified'=>true,
+            'reason'=>'Verified empty baseline','lots'=>[]],$this->idem('audit-corrupt-active'))->assertOk();
+        $supplier=$this->postJson('/api/suppliers',['code'=>'AUDIT-CORRUPT','name'=>'Audit Corrupt Supplier'])->assertCreated()->json('ulid');
+        $this->purchase($product,$supplier,'AUDIT',now()->addDays(20)->toDateString(),'3');
+        $sale=$this->sale($product,'1','audit-sale');
+        $otherSale=$this->sale($product,'1','audit-other-sale');
+        $source=$this->getJson('/api/sales/'.$sale.'/returnable-lines')->assertOk()->json('data.0.sale_item_ulid');
+        $return=$this->postJson('/api/sales-returns',['sale_ulid'=>$sale],$this->idem('audit-return'))->assertCreated()->json('ulid');
+        $this->postJson('/api/sales-returns/'.$return.'/lines',['sale_item_ulid'=>$source,'quantity'=>'1'])->assertCreated();
+        $this->postJson('/api/sales-returns/'.$return.'/post')->assertOk();
+        $this->getJson($route.'/audit')->assertOk()->assertJsonPath('status','clean');
+        $balance=StockBalance::query()->where('product_id',$product->id)->sole();
+        $marker=$balance->lot_activation_movement_id; $balance->update(['lot_activation_movement_id'=>null]);
+        $this->getJson($route.'/audit')->assertStatus(409)->assertJsonPath('error.key','LOT_AGGREGATE_RECONCILIATION_REQUIRED');
+        $this->getJson($route)->assertStatus(409);
+        try {
+            app(PostStockMovementAction::class)->execute(['warehouse'=>$context->warehouse(),'product'=>$product,'movement_type'=>StockMovementType::AdjustmentIn,
+                'quantity'=>'1','unit_cost'=>'10','reference_type'=>'invalid_orphan_fixture']);
+            $this->fail('Missing activation marker must not allow a legacy stock movement.');
+        } catch (\App\Exceptions\ApiException $error) {
+            $this->assertSame('LOT_AGGREGATE_RECONCILIATION_REQUIRED',$error->errorKey);
+        }
+        $balance->update(['lot_activation_movement_id'=>$marker]);$balance->update(['quantity'=>'8']);
+        $this->getJson($route.'/audit')->assertStatus(409)->assertJsonPath('error.key','LOT_AGGREGATE_RECONCILIATION_REQUIRED');
+        $balance->update(['quantity'=>'2']);
+        $orphan=ProductBatch::query()->create(['tenant_id'=>$context->tenantId(),'branch_id'=>$context->branchId(),'warehouse_id'=>$context->warehouseId(),
+            'product_id'=>$product->id,'batch_number'=>'ORPHAN','expiry_date'=>now()->toDateString(),'quantity'=>'0']);
+        $this->getJson($route.'/audit')->assertStatus(409)->assertJsonPath('error.key','LOT_LEDGER_INVALID');
+        $orphan->delete();
+        $movement=StockMovement::query()->where('reference_ulid',$return)->sole();
+        $original=$movement->lot_allocations;
+        // Deliberate corruption ONLY in disposable PostgreSQL test fixtures.
+        $db=\Illuminate\Support\Facades\DB::table('stock_movements')->where('id',$movement->id);
+        $otherMovement=StockMovement::query()->where('reference_ulid',$otherSale)->sole();
+        $wrong=$original;$wrong['entries'][0]['source_movement_ulid']=$otherMovement->ulid;
+        $db->update(['lot_allocations'=>json_encode($wrong)]);
+        $this->getJson($route.'/audit')->assertStatus(409)->assertJsonPath('error.key','LOT_LEDGER_INVALID');
+        $bad=$original;$bad['entries'][0]['source_movement_ulid']=(string)\Illuminate\Support\Str::ulid();
+        $db->update(['lot_allocations'=>json_encode($bad)]);
+        $this->getJson($route.'/audit')->assertStatus(409)->assertJsonPath('error.key','LOT_LEDGER_INVALID');
+        $db->update(['lot_allocations'=>null]);
+        $this->getJson($route.'/audit')->assertStatus(409)->assertJsonPath('error.key','LOT_LEDGER_INVALID');
+        $db->update(['lot_allocations'=>json_encode($original)]);
+        $this->getJson($route.'/audit')->assertOk()->assertJsonPath('status','clean');
+    }
+
+    public function test_lot_audit_uses_same_postgresql_tenant_advisory_lock_as_stock_posting(): void
+    {
+        $this->signInOwner('lot-audit-lock')->assertOk();
+        $product=$this->product();
+        $tenant=app(TenantContext::class)->tenantId();
+        $key='bluepos:stock:tenant:'.$tenant;
+        config(['database.connections.lot_audit_probe'=>config('database.connections.pgsql')]);
+        $probe=\Illuminate\Support\Facades\DB::connection('lot_audit_probe');
+        try {
+            $this->assertTrue((bool)$probe->selectOne('SELECT pg_try_advisory_lock(hashtextextended(?,0)) AS acquired',[$key])->acquired);
+            $probe->selectOne('SELECT pg_advisory_unlock(hashtextextended(?,0))',[$key]);
+            $this->getJson('/api/inventory/products/'.$product->ulid.'/lots/audit')->assertOk()->assertJsonPath('status','not_active');
+            // DatabaseTransactions holds the audit's xact lock until test rollback.
+            $this->assertFalse((bool)$probe->selectOne('SELECT pg_try_advisory_lock(hashtextextended(?,0)) AS acquired',[$key])->acquired);
+        } finally {
+            $probe->disconnect();
+            \Illuminate\Support\Facades\DB::purge('lot_audit_probe');
+        }
     }
 
     private function product(): Product

@@ -400,6 +400,8 @@ Route::middleware(['auth:sanctum', 'tenant', 'throttle:auth'])->group(function (
         Route::get('/reports/products/purchase-expiry-reference', PurchaseExpiryReferenceReportController::class);
         Route::get('/reports/products/expiry-stock', \App\Http\Controllers\Api\Reports\ExpiryStockReportController::class);
         Route::get('/inventory/products/{productUlid}/lots', [\App\Http\Controllers\Api\Inventory\ProductLotController::class, 'show']);
+        Route::get('/inventory/products/{productUlid}/lots/audit', [\App\Http\Controllers\Api\Inventory\ProductLotController::class, 'audit']);
+        Route::post('/inventory/products/{productUlid}/lots/repair', [\App\Http\Controllers\Api\Inventory\ProductLotController::class, 'repair']);
         Route::post('/inventory/products/{productUlid}/lots/activate', [\App\Http\Controllers\Api\Inventory\ProductLotController::class, 'activate']);
         Route::get('/reports/products/ledger', ProductLedgerController::class);
         Route::get('/reports/products/gl-grid', ProductGlGridController::class);

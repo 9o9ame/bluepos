@@ -14,6 +14,7 @@ on:
       - 'backend/config/inventory.php'
       - 'backend/database/migrations/*product_batches*.php'
       - 'backend/database/migrations/*lot_inputs*.php'
+      - 'backend/database/migrations/*lot_evidence*.php'
       - 'backend/app/Http/Requests/Inventory/**'
       - 'backend/app/Http/Controllers/Api/Inventory/**'
       - 'backend/app/Models/Inventory*Line.php'

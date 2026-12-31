@@ -54,3 +54,26 @@ export type ReturnLotInput = { verified: true; entries: ReturnLotEntry[] }
 export type ReturnableLot = LotIdentity & { lot_ulid: string }
 
 export type InventoryLotInput = ReturnLotInput & { expected_last_movement_ulid?: string }
+
+
+export type LotAudit = {
+  status:'clean'|'drift'|'not_active'
+  repairable:boolean
+  product_ulid:string
+  warehouse_ulid:string
+  ledger_quantity:string
+  movement_count:number
+  lot_count:number
+  corrected_lots?:number
+  last_movement_ulid?:string
+  fingerprint?:string
+  changes:Array<{lot_ulid:string;batch_number:string|null;expiry_date:string|null;current_quantity:string|null;expected_quantity:string}>
+}
+
+export function auditProductLots(productUlid:string) {
+  return apiFetch<LotAudit>(`/api/inventory/products/${productUlid}/lots/audit`,{busy:'none'})
+}
+
+export function repairProductLots(productUlid:string, expected_fingerprint:string, reason:string) {
+  return apiFetch<LotAudit>(`/api/inventory/products/${productUlid}/lots/repair`,{method:'POST',body:JSON.stringify({expected_fingerprint,reason})})
+}

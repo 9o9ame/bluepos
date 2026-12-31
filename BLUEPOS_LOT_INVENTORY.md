@@ -1,6 +1,6 @@
 # BluePOS RR-11 — verified batch/expiry inventory (bounded pilot)
 
-**Release status: bounded pilot, verified returns added; new activation remains OFF by default.** Do not enable on normal tenant stock or production until all required tracked operations, real database tests and physical/browser acceptance are complete. No existing product/warehouse is activated by the migration, even when older product flags are enabled. Legacy purchase validation and unclassified stock remain unchanged.
+**Release status: bounded pilot, verified inventory and immutable repair implemented; new activation remains OFF by default.** Do not enable on normal tenant stock or production until all required tracked operations, real database tests and physical/browser acceptance are complete. No existing product/warehouse is activated by the migration, even when older product flags are enabled. Legacy purchase validation and unclassified stock remain unchanged.
 
 ## User paths (when feature is enabled for pilot testing)
 
@@ -21,18 +21,20 @@
 
 - Posted Sales Return and Purchase Return → Update: verify complete effective return quantities per original source line or general product (not only the net difference). Actual source restrictions include all signed prior return revisions and exclude the return being corrected; original-source and actual warehouse availability are rechecked independently. A same-quantity lot/source-line correction records immutable zero-net evidence. General returns do not create false invoice provenance. An activated supplier return cannot be changed to a different invoice or general mode; make a separate verified return instead. An unchanged verified effective allocation can be retained without selection.
 
+- Definition → Batch & Expiry Setup → select product → **Check lot ledger**. This read-only check independently replays the ordered immutable activation and subsequent movements, exact lot identity, source line/revision provenance and effective source caps. It nets signed rows per movement and lot before testing nonnegative stock, including source-only zero-net correction after stock was consumed. If the lot quantity cache differs but all evidence and aggregate pointers agree, an authorized inventory-adjust user can enter a reason and **Repair verified lot projection**. Review the current and expected amounts first; a fresh audit fingerprint is required under the same PostgreSQL stock ledger lock. A missing projection row is rebuilt with its exact immutable lot ID/identity, never guessed. No original movements, invoice data, aggregate balance, average cost, stock value or journal entries are edited. Orphan rows, inconsistent lot identities, malformed/missing evidence, source-cap conflicts, aggregate/activation pointer drift or stale fingerprints refuse correction.
+
 ## Storage and safeguards
 
 One new table, `product_batches`, is the non-negative operational lot quantity projection. Existing `stock_movements.lot_allocations` JSONB stores immutable signed decimal base quantities plus exact source movement reference on returns. Existing `stock_balances.lot_activation_movement_id` marks explicit verified activation. The original aggregate movement grain, signed quantities, average COGS/valuation, journals and report identity are unchanged. Do not split aggregate movements or infer lot unit cost. Activation appends an audited ZERO quantity/value movement and an explicit unclassified-to-verified allocation with net zero; does not change aggregate quantity, cost, value or GL. Original movement rows stay immutable. Rollback refuses to remove recorded lot evidence.
 
-New activation uses `inventory.lot_activation_enabled`, disabled by default; turning this off blocks further activation only, never removes protections for already activated stock. Every stock write uses the existing tenant advisory transaction lock before stock rows. Known lot amounts may never be negative, even if the tenant allows generic negative stock. Non-expired FEFO uses the later of the server date and sale date (backdating does not bypass expired stock). Exact manual selections are authorized and checked. No historical or unclassified quantity is labeled as remaining expiry stock.
+A reversible partial index makes missing-activation evidence probes efficient for unactivated products with large histories. New activation uses `inventory.lot_activation_enabled`, disabled by default; turning this off blocks further activation only, never removes protections for already activated stock. Every stock write uses the existing tenant advisory transaction lock before stock rows. Known lot amounts may never be negative, even if the tenant allows generic negative stock. Non-expired FEFO uses the later of the server date and sale date (backdating does not bypass expired stock). Exact manual selections are authorized and checked. No historical or unclassified quantity is labeled as remaining expiry stock.
 
 ## Remaining blockers — not released
 
 - Linked returns against amended original invoices, corrections to an existing batch label with conflicting expiry, and changing the source invoice/mode of an activated supplier return remain refused rather than guessed. Existing unactivated operations continue normally.
-- Stock recalculation refuses inconsistent activated positions; a dedicated immutable allocation projection repair/reconciliation workflow is pending. Do not manually edit balances.
+- Dedicated lot cache repair is available. The legacy tenant-wide stock recalculation leaves consistent activated aggregates/valuations untouched and refuses pointer or quantity drift. Aggregate/valuation discrepancy, missing activation pointers and malformed/orphan evidence require separate reconciliation; never manually edit balances or movement history.
 - Transfer/claim/write-off features are not implemented in the existing posting domain; they must preserve lot lineage if added later. No production activation/deployment.
-- Real browser, populated data, concurrency and physical barcode/lot acceptance are pending. PostgreSQL CI tests exercise backend activation, purchase/FEFO/manual sale/partial multi-lot and general returns, opening/adjustment/count/reclassification safety, report scoping and legacy posting regression. Local type and design checks are separate; do not claim full deployment readiness.
+- Real populated-data/browser, concurrent user posting load and physical barcode/lot acceptance are pending. PostgreSQL advisory-lock and stale-audit fencing tests validate the repair concurrency boundary. PostgreSQL CI tests exercise backend activation, purchase/FEFO/manual sale/partial multi-lot and general returns, opening/adjustment/count/reclassification safety, report scoping and legacy posting regression. Local type and design checks are separate; do not claim full deployment readiness.
 
 ## Local safe update
 
@@ -42,4 +44,6 @@ git pull --ff-only origin main
 cd C:\laragon\www\bluepos\backend
 php artisan bluepos:migrate-safe
 ```
-No repeated frontend build required for ordinary local updates. Build at approved deployment time. Do not enable the pilot on a persistent or production database while the blockers above remain.
+No repeated frontend build required for ordinary local updates. Build at approved deployment time. The new migration adds only an index; no additional table or column.
+
+Activation stays disabled by default. In a disposable, explicitly approved pilot database only, the server-controlled `INVENTORY_LOT_ACTIVATION_ENABLED=true` enables the existing Definition → Batch & Expiry Setup physical-count activation for authorized inventory users; it never auto-activates a product or warehouse. Leave it OFF in normal tenant/local Alpha data and production until physical, populated browser, hardware and operational restrictions are accepted. The audit/check and repair of already activated positions work even while new activation is disabled.

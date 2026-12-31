@@ -1,18 +1,22 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { fetchProducts, updateProduct } from '../api/catalog'
-import { activateProductLots, fetchProductLots, scaled, displayQuantity, type LotIdentity } from '../api/productLots'
+import { activateProductLots, auditProductLots, repairProductLots, fetchProductLots, scaled, displayQuantity, type LotIdentity } from '../api/productLots'
 import { UiButton } from '../components/ui/UiButton'
 import { UiDatePicker } from '../components/ui/UiDatePicker'
 import { UiSelect } from '../components/ui/UiSelect'
 import { UiSkeleton } from '../components/ui/UiSkeleton'
 import { useAuth } from '../features/auth/AuthProvider'
 import { useCan } from '../features/auth/useCan'
+import { useFeedback } from '../feedback/FeedbackProvider'
 import './ProductLots.css'
 
 const emptyLot = (): LotIdentity => ({batch_number: null, expiry_date: null, quantity: ''})
 export function ProductLotSetupPage() {
   const {session} = useAuth()
+  const feedback=useFeedback()
+  const canRepair=useCan('inventory.adjust')
+  const [repairReason,setRepairReason]=useState('')
   const canEditProduct = useCan('products.edit')
   const [search,setSearch] = useState('')
   const [selected,setSelected] = useState('')
@@ -25,7 +29,12 @@ export function ProductLotSetupPage() {
   const products=useQuery({queryKey:[...scope,'lot-setup-products',search], queryFn:()=>fetchProducts({q:search,per_page:50,active_only:true},{busy:'none'})})
   const position=useQuery({queryKey:[...scope,'lot-position',selected],queryFn:()=>fetchProductLots(selected),enabled:!!selected})
   const data=position.data
-  useEffect(()=>{setRows([]);setVerified(false);setReason('')},[selected,session?.warehouse.ulid])
+  const audit=useMutation({mutationFn:()=>auditProductLots(selected)})
+  const repair=useMutation({
+    mutationFn:()=>repairProductLots(selected,audit.data?.fingerprint??'',repairReason.trim()),
+    onSuccess:result=>{feedback.success(`Rebuilt ${result.corrected_lots??0} lot projection rows.`);setRepairReason('');audit.mutate();void position.refetch()},
+  })
+  useEffect(()=>{setRows([]);setVerified(false);setReason('');setRepairReason('');audit.reset();repair.reset()},[selected,session?.warehouse.ulid])
   useEffect(()=>{setTrackBatch(Boolean(data?.track_batch));setTrackExpiry(Boolean(data?.track_expiry))},[data?.track_batch,data?.track_expiry])
   const [key,setKey]=useState(()=>crypto.randomUUID())
   const activation=useMutation({
@@ -47,9 +56,31 @@ export function ProductLotSetupPage() {
     <header><h1>Batch & Expiry Setup</h1><p>Verify actual quantities in {session?.warehouse.name}. Historical purchases do not prove the stock remaining in each batch.</p></header>
     <label>Search product<input value={search} onChange={e=>setSearch(e.target.value)} /></label>
     <label>Product<UiSelect value={selected} options={(products.data?.data??[]).map(p=>({value:p.ulid,label:p.product_number+' — '+p.name}))}
-      onChange={next=>{setSelected(next);setKey(crypto.randomUUID());activation.reset();update.reset()}}/></label>
+      onChange={next=>{setSelected(next);setKey(crypto.randomUUID());activation.reset();update.reset()}}
+      disabled={audit.isPending||repair.isPending}/></label>
     {position.isFetching&&<UiSkeleton label="Reading verified stock position…"/>}
     {position.isError&&<p role="alert">Unable to read this product's lot stock.</p>}
+    {selected&&<div className="lot-card">
+      <h2>Immutable ledger check</h2>
+      <p>Read and verify the lot recording history independently of the displayed stock. Repair only replaces incorrect lot projection quantities or missing rows proven by immutable evidence; stock aggregate, cost, and journals are not changed.</p>
+      <UiButton label={audit.isPending?'Checking ledger…':'Check lot ledger'} disabled={audit.isPending||repair.isPending} onClick={()=>{repair.reset();audit.mutate()}}/>
+      {audit.isError&&<p role="alert">{audit.error instanceof Error?audit.error.message:'Immutable ledger verification failed. Repair is unavailable.'}</p>}
+      {audit.data&&<>
+        <p role="status">{audit.data.status==='clean'?'Ledger and projection agree.':audit.data.status==='not_active'?'No activated lot ledger in this warehouse.':`${audit.data.changes.length} projection rows differ from verified ledger evidence.`}</p>
+        <p>{audit.data.movement_count} movements checked · {audit.data.lot_count} recorded lots · {audit.data.ledger_quantity} base units.</p>
+        {audit.data.changes.map(row=><div className="lot-grid-row" key={row.lot_ulid}>
+          <span>{row.batch_number??'No batch label'} · {row.expiry_date??'No expiry'}</span>
+          <span>Current: {row.current_quantity??'Missing'}</span>
+          <strong>Verified: {row.expected_quantity}</strong>
+        </div>)}
+        {audit.data.repairable&&canRepair&&<>
+          <label>Repair reason<input maxLength={500} value={repairReason} onChange={e=>setRepairReason(e.target.value)}/></label>
+          <UiButton variant="warning" label={repair.isPending?'Repairing…':'Repair verified lot projection'} disabled={repairReason.trim().length<4||repair.isPending||audit.isPending}
+            onClick={async()=>{if(await feedback.confirm('Repair only the listed lot projection rows from checked immutable evidence? Original stock movements, aggregate value and journals will remain unchanged.')) repair.mutate()}}/>
+        </>}
+      </>}
+      {repair.isError&&<p role="alert">{repair.error instanceof Error?repair.error.message:'Repair refused. Check the ledger again.'}</p>}
+    </div>}
     {data&&<>
       <div className="lot-card"><p>Current stock: <strong>{data.quantity}</strong> base units. Unclassified: <strong>{data.unclassified_quantity}</strong>.</p><UiButton label="Refresh stock" disabled={position.isFetching} onClick={()=>void position.refetch()}/>
         {data.active?<p>Tracking active in this warehouse.</p>:<p>Not activated in this warehouse.</p>}

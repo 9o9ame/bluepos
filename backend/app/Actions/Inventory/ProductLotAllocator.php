@@ -27,8 +27,18 @@ final class ProductLotAllocator
 
     public function active(int $tenant, int $warehouse, int $product): bool
     {
-        return StockBalance::query()->forTenant($tenant)->where('warehouse_id', $warehouse)
+        $active = StockBalance::query()->forTenant($tenant)->where('warehouse_id', $warehouse)
             ->where('product_id', $product)->whereNotNull('lot_activation_movement_id')->exists();
+        if (! $active) $this->assertNoOrphanLedger($tenant,$warehouse,$product);
+        return $active;
+    }
+
+    public function assertNoOrphanLedger(int $tenant,int $warehouse,int $product): void
+    {
+        if (StockMovement::query()->forTenant($tenant)->where('warehouse_id',$warehouse)
+            ->where('product_id',$product)->whereNotNull('lot_allocations')->exists() || $this->batches($tenant,$warehouse,$product)->exists()) {
+            throw new ApiException('LOT_AGGREGATE_RECONCILIATION_REQUIRED','Lot evidence or projection exists but its activation marker is missing.',409);
+        }
     }
 
     public function assertUnsupported(int $tenant, int $warehouse, array $productUlids): void
@@ -99,6 +109,7 @@ final class ProductLotAllocator
     public function allocate(StockBalance $balance, Warehouse $warehouse, Product $product, StockMovementType $type, string $quantity, array $data): ?array
     {
         if (! $balance->lot_activation_movement_id) {
+            $this->assertNoOrphanLedger((int)$warehouse->tenant_id,$warehouse->id,$product->id);
             if (! empty($data['lot_selection']) || ! empty($data['lot_inputs'])) {
                 throw new ApiException('LOT_NOT_ACTIVE', 'Lot tracking is not active for this product and warehouse.', 422);
             }

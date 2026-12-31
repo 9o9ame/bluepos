@@ -90,6 +90,7 @@ class RecalculateStockBalancesAction
                 $balance = $balancesByKey->get($key);
 
                 if (! $balance) {
+                    app(ProductLotAllocator::class)->assertNoOrphanLedger($tenantId,$warehouseId,$productId);
                     StockBalance::query()->create([
                         'tenant_id' => $tenantId,
                         'branch_id' => $branchId,
@@ -109,11 +110,17 @@ class RecalculateStockBalancesAction
                     continue;
                 }
 
+                if (! $balance->lot_activation_movement_id) app(ProductLotAllocator::class)->assertNoOrphanLedger($tenantId,$warehouseId,$productId);
                 if ($balance->lot_activation_movement_id) {
                     app(ProductLotAllocator::class)->assertProjection($balance);
-                    if (bccomp((string) $balance->quantity, $quantity, 6) !== 0) {
+                    if (bccomp((string) $balance->quantity, $quantity, 6) !== 0
+                        || (int)$balance->branch_id !== $branchId || (int)$balance->last_movement_id !== $lastMovementId) {
                         throw new \App\Exceptions\ApiException('LOT_RECONCILIATION_REQUIRED', 'Activated lot stock needs reconciliation before repair.', 409);
                     }
+                    // Do not recompute activated valuation from rounded
+                    // average cost or silently fix pointers. Its dedicated
+                    // lot audit/rebuild only changes verified lot projection.
+                    continue;
                 }
                 if ($this->repairBalance($balance, $branchId, $quantity, $lastMovementId)) {
                     $correctedBalances++;

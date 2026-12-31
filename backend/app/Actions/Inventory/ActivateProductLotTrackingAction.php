@@ -54,6 +54,7 @@ final class ActivateProductLotTrackingAction
             if ($balance?->lot_activation_movement_id) {
                 throw new ApiException('LOT_ALREADY_ACTIVE', 'Lot tracking is already active for this position.', 409);
             }
+            $this->lots->assertNoOrphanLedger($tenant,$warehouse->id,$product->id);
             if ($this->lots->batches($tenant, $warehouse->id, $product->id)->exists()) {
                 throw new ApiException('LOT_RECONCILIATION_REQUIRED', 'Unexpected lot records exist before activation.', 409);
             }

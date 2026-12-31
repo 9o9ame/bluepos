@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Inventory;
 
 use App\Actions\Inventory\ActivateProductLotTrackingAction;
+use App\Actions\Inventory\AuditProductLotLedgerAction;
 use App\Actions\Inventory\ProductLotAllocator;
 use App\Authz\PermissionService;
 use App\Http\Controllers\Controller;
@@ -23,6 +24,7 @@ final class ProductLotController extends Controller
         $balance = StockBalance::query()->forTenant($context->tenantId())->where('warehouse_id', $warehouse->id)
             ->where('product_id', $product->id)->first();
         $active = (bool) $balance?->lot_activation_movement_id;
+        if (! $active) $allocator->assertNoOrphanLedger($context->tenantId(),$warehouse->id,$product->id);
         if ($active) {
             $allocator->assertProjection($balance);
         }
@@ -49,6 +51,22 @@ final class ProductLotController extends Controller
                 'eligible' => ! $lot->expiry_date || $lot->expiry_date->toDateString() >= now()->toDateString(),
             ])->values(),
         ];
+    }
+
+    public function audit(string $productUlid, TenantContext $context, AuditProductLotLedgerAction $action, PermissionService $permissions): array
+    {
+        abort_unless($permissions->can('inventory.view') || $permissions->can('inventory.adjust'),403);
+        $product=Product::query()->forTenant($context->tenantId())->where('ulid',$productUlid)->firstOrFail();
+        return $action->execute($product);
+    }
+
+    public function repair(string $productUlid, Request $request, TenantContext $context, AuditProductLotLedgerAction $action, PermissionService $permissions): array
+    {
+        abort_unless($permissions->can('inventory.adjust'),403);
+        $data=$request->validate(['expected_fingerprint'=>['required','string','regex:/^[a-f0-9]{64}$/D'],
+            'reason'=>['required','string','min:4','max:500']]);
+        $product=Product::query()->forTenant($context->tenantId())->where('ulid',$productUlid)->firstOrFail();
+        return $action->execute($product,$data);
     }
 
     public function activate(string $productUlid, ActivateProductLotTrackingRequest $request, TenantContext $context, ActivateProductLotTrackingAction $action): array
