@@ -1,7 +1,7 @@
 import { UiSkeleton } from '../../components/ui/UiSkeleton'
 import { UiButton } from '../../components/ui/UiButton'
 import { PlanFeatureChecklist } from '../../components/platform/PlanFeatureChecklist'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { fetchFeatureCatalog, fetchPlatformPlan, syncPlanFeatures, syncPlanLimits } from '../../api/platform'
@@ -26,12 +26,22 @@ export function PlatformPlanEditorPage() {
   const [features, setFeatures] = useState<Record<string, boolean>>({})
   const [limits, setLimits] = useState<Record<string, string>>({})
   const plan = planQuery.data
-  useEffect(() => { if (plan?.features) setFeatures(plan.features); if (plan?.limits) setLimits(Object.fromEntries(Object.entries(plan.limits).map(([k,v])=>[k,v===null?'':String(v)]))) },[plan])
+  const loadedPlan = useRef<string | null>(null)
+  const limitInputs = (data: Record<string, number | null>) => Object.fromEntries(Object.entries(data).map(([k,v])=>[k,v===null?'':String(v)]))
+  useEffect(() => {
+    if (!plan || loadedPlan.current === plan.ulid) return
+    loadedPlan.current = plan.ulid
+    setFeatures(plan.features ?? {})
+    setLimits(limitInputs(plan.limits ?? {}))
+  },[plan])
   const mutation = useMutation({
     mutationFn: (section: 'features'|'limits') => withRecentMfa(() => section==='features'
       ? syncPlanFeatures(planUlid,features)
       : syncPlanLimits(planUlid,Object.fromEntries(Object.entries(limits).map(([k,v])=>[k,v===''?null:Number(v)])))),
-    onSuccess: async (_, section) => {
+    onSuccess: async (saved, section) => {
+      // Do not reset the other form's unsaved edits on a refetch.
+      if (section==='features'&&saved.features) setFeatures(saved.features)
+      if (section==='limits'&&saved.limits) setLimits(limitInputs(saved.limits))
       setNotice(section==='features'?'Included features and services saved.':'Plan limits saved.')
       await Promise.all([client.invalidateQueries({queryKey:['platform','plan',planUlid]}),client.invalidateQueries({queryKey:['platform','plans']}),client.invalidateQueries({queryKey:['platform','tenant']})])
     },
