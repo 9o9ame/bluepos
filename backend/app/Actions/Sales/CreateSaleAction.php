@@ -106,7 +106,7 @@ class CreateSaleAction
             );
 
             $salesman = $this->resolveSalesman(
-                $data['salesman_ulid'] ?? null
+                $data['salesman_ulid'] ?? null, true
             );
 
             $lines = $this->normalizeLines(
@@ -417,6 +417,9 @@ class CreateSaleAction
             'customer_name' => $this->nullableTrimmedString($data['customer_name'] ?? null),
             'customer_phone' => $this->nullableTrimmedString($data['customer_phone'] ?? null),
             'salesman_party_profile_id' => $salesman?->id,
+            // The salesman row is locked in this posting transaction. This rate
+            // is immutable for the original sale and all subsequent revisions.
+            'commission_percent' => $salesman?->commission_percent,
             'document_number' => $this->nextDocumentNumber($tenantId),
             'status' => SaleStatus::Posted,
             'sale_date' => $saleDate->toDateString(),
@@ -1217,7 +1220,7 @@ class CreateSaleAction
         return $warehouse;
     }
 
-    private function resolveSalesman(mixed $ulid): ?PartyProfile
+    private function resolveSalesman(mixed $ulid, bool $lock = false): ?PartyProfile
     {
         $ulid = is_string($ulid) ? trim($ulid) : '';
 
@@ -1230,6 +1233,7 @@ class CreateSaleAction
             ->where('ulid', $ulid)
             ->where('is_active', true)
             ->whereHas('types', fn ($q) => $q->where('type', 'salesman'))
+            ->when($lock, fn ($query) => $query->lockForUpdate())
             ->first();
 
         if (! $profile) {

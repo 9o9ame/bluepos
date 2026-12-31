@@ -1,3 +1,11 @@
+## 2026-12-31 — RR-9 Salesman commissions
+
+- User-approved per-salesman net-sales percentage, after actual posted discounts and excluding tax; subtract only actual linked posted returns. Report-only, no accounting payout.
+- Configurable on existing Salesman Commissions report with financial/accounting permissions. New nullable rate columns on existing party and sale tables; original posting snapshots rate under row lock and historical unknown rates stay unavailable. Original date and signed amendment date deltas are auditable.
+- See [commission setup, acceptance and limitations](BLUEPOS_SALESMAN_COMMISSIONS.md). Focused PostgreSQL CI and local browser acceptance gate; no production deployment.
+
+---
+
 ## 2026-12-31 — Bulk import checkpoint, warehouse and duplicate lookup hardening
 
 - Continued existing Administration bulk import processing while Service Integrations/Attendance UI is on hold. New non-unique normalized-name lookup indexes on existing product/account/customer/supplier tables; no new tables, rows merged, stock/journal shortcuts or historical data changes.

@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'customer_name',
     'customer_phone',
     'salesman_party_profile_id',
+    'commission_percent',
     'document_number',
     'status',
     'sale_date',
@@ -42,6 +43,8 @@ class Sale extends Model
 
     protected $table = 'sales';
 
+    protected $hidden = ['commission_percent'];
+
     protected function casts(): array
     {
         return [
@@ -52,11 +55,21 @@ class Sale extends Model
             'subtotal' => 'decimal:4',
             'discount_amount' => 'decimal:4',
             'invoice_discount_percent' => 'decimal:8',
+            'commission_percent' => 'decimal:8',
             'invoice_discount_amount' => 'decimal:4',
             'tax_amount' => 'decimal:4',
             'grand_total' => 'decimal:4',
             'posted_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::updating(function (Sale $sale): void {
+            if ($sale->isDirty('commission_percent')) {
+                throw new \RuntimeException('Original sale commission rate is immutable.');
+            }
+        });
     }
 
     /**

@@ -24,6 +24,9 @@ on:
       - 'backend/app/Models/StockBalance.php'
       - 'backend/app/Actions/Purchases/BuildPurchaseEffectiveSnapshotAction.php'
       - 'backend/app/Actions/Sales/BuildSaleEffectiveSnapshotAction.php'
+      - 'backend/app/Actions/Sales/CreateSaleAction.php'
+      - 'backend/app/Http/Requests/Reports/UpdateSalesmanCommissionRateRequest.php'
+      - 'backend/database/migrations/*salesman_commission_rates.php'
       - 'backend/tests/Feature/**ReportTest.php'
       - 'backend/tests/Feature/PartyLedgerTest.php'
       - 'backend/tests/Feature/RemainingReportsAuthorizationTest.php'
@@ -110,6 +113,9 @@ jobs:
             tests/Feature/PurchasePaymentTest.php \
             tests/Feature/InactiveCustomersReportTest.php \
             tests/Feature/SalesmanCommissionReportTest.php \
+            tests/Feature/SaleDiscountTaxTest.php \
+            tests/Feature/SaleAmendmentTest.php \
+            tests/Feature/SaleReturnAmendmentTest.php \
             tests/Feature/ProductLedgerReportTest.php \
             tests/Feature/PartyLedgerTest.php \
             tests/Feature/RemainingReportsAuthorizationTest.php \

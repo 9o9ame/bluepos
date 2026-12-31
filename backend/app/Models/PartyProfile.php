@@ -21,6 +21,8 @@ class PartyProfile extends Model
 {
     use Concerns\BelongsToTenant, HasPublicUlid;
 
+    protected $hidden = ['commission_percent'];
+
     protected function casts(): array
     {
         return [
@@ -29,6 +31,7 @@ class PartyProfile extends Model
             'credit_limit_amount' => 'decimal:4',
             'credit_limit_days' => 'integer',
             'add_percent' => 'decimal:8',
+            'commission_percent' => 'decimal:8',
             'license_issued_on' => 'date',
             'license_expires_on' => 'date',
             'ignore_warranty' => 'boolean',

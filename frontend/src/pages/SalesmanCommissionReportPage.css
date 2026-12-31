@@ -1,0 +1,23 @@
+.commission-rate-form {
+  display: grid;
+  gap: 8px;
+  padding: 4px;
+  color: var(--ui-text);
+}
+.commission-rate-form p { margin: 4px 0; overflow-wrap: anywhere; }
+.commission-rate-form label { font-weight: 700; }
+.commission-rate-form input {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 10px;
+  color: var(--ui-text);
+  background: var(--ui-control-face);
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--control-radius);
+  font: inherit;
+}
+.commission-rate-form input[aria-invalid="true"] { border-color: var(--ui-danger, #b91c1c); }
+.commission-totals { display: grid; gap: 5px; margin-block: 14px; }
+.commission-totals p { margin: 0; }

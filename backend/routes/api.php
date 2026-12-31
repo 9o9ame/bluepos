@@ -35,6 +35,7 @@ use App\Http\Controllers\Api\Reports\StockActivityBetweenDatesController;
 use App\Http\Controllers\Api\Reports\OutstandingBalancesReportController;
 use App\Http\Controllers\Api\Reports\InactiveCustomersReportController;
 use App\Http\Controllers\Api\Reports\SalesmanCommissionReportController;
+use App\Http\Controllers\Api\Reports\SalesmanCommissionRateController;
 use App\Http\Controllers\Api\Reports\ProductStockStatusController;
 use App\Http\Controllers\Api\Reports\DeadStockReportController;
 use App\Http\Controllers\Api\Reports\PurchaseExpiryReferenceReportController;
@@ -402,6 +403,9 @@ Route::middleware(['auth:sanctum', 'tenant', 'throttle:auth'])->group(function (
         Route::get('/reports/accounts/outstanding-balances', OutstandingBalancesReportController::class);
         Route::get('/reports/accounts/inactive-customers', InactiveCustomersReportController::class);
         Route::get('/reports/sales/salesman-commission', SalesmanCommissionReportController::class);
+        Route::get('/reports/sales/salesman-commission/options', [SalesmanCommissionRateController::class, 'options']);
+        Route::get('/reports/sales/salesman-commission/rates', [SalesmanCommissionRateController::class, 'index']);
+        Route::patch('/reports/sales/salesman-commission/rates/{salesmanUlid}', [SalesmanCommissionRateController::class, 'update']);
         Route::get('/inventory/stock', [StockController::class, 'index']);
         Route::post('/inventory/stock/recalculate', [StockController::class, 'recalculate']);
 
