@@ -1,3 +1,10 @@
+## 2026-12-31 — RR-11 lot-aware purchase and adjustment revisions (pilot Stage C1)
+
+- Effective immutable document allocations reconciled per product/lot, exact signed revision deltas, zero-net identity reclassification separate from valued purchase corrections. Verified physical purchase correction confirmation and complete effective adjustment allocations, not just the difference.
+- Original movements and lines remain immutable; existing cost/GL and downstream restrictions retained. No new tables or columns. Pilot stays OFF; sale/return revisions, projection repair and release acceptance pending.
+
+---
+
 ## 2026-12-31 — RR-11 lot-aware inventory documents (pilot Stage B)
 
 - Opening receipts, explicit lot adjustments in/out, full physical count with zero for every existing lot and immutable movement snapshot. Net-zero reclassification appends signed lot evidence while preserving stock quantity, cost, value and GL.

@@ -23,6 +23,7 @@ class AmendPurchaseInvoiceRequest extends FormRequest
 
         return [
             'revision_reason' => ['required', 'string', 'max:500'],
+            'lot_revision_verified' => ['sometimes', 'boolean'],
             'supplier_invoice_number' => ['nullable', 'string', 'max:100'],
             'due_date' => ['nullable', 'date'],
             'invoice_type' => ['nullable', 'string', 'max:40'],

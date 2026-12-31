@@ -28,12 +28,6 @@ class PostInventoryAdjustmentAmendmentStockDeltaAction
         int $revisionNumber,
     ): array {
         $tenantId = $this->tenantContext->tenantId();
-        $affectedProducts = array_map(fn ($line) => (string) ($line['product']['ulid'] ?? ''), $before['lines'] ?? []);
-        foreach ($preparedLines as $line) {
-            $item = $line['product'] ?? null;
-            $affectedProducts[] = $item instanceof Product ? $item->ulid : (string) ($item['ulid'] ?? '');
-        }
-        app(\App\Actions\Inventory\ProductLotAllocator::class)->assertUnsupported($tenantId, (int) $document->warehouse_id, $affectedProducts);
         $warehouse = $this->tenantContext->warehouse();
 
         $beforeByProduct = [];
@@ -55,6 +49,7 @@ class PostInventoryAdjustmentAmendmentStockDeltaAction
             array_keys($afterByProduct),
         )));
 
+        $plans = [];
         foreach ($allProducts as $productUlid) {
             $oldDelta = bcadd(
                 (string) ($beforeByProduct[$productUlid]['quantity_delta'] ?? '0'),
@@ -68,10 +63,6 @@ class PostInventoryAdjustmentAmendmentStockDeltaAction
             );
             $movementDelta = bcsub($newDelta, $oldDelta, 6);
 
-            if (bccomp($movementDelta, '0', 6) === 0) {
-                continue;
-            }
-
             /** @var Product|null $product */
             $product = isset($afterByProduct[$productUlid])
                 ? $afterByProduct[$productUlid]['product_model']
@@ -82,6 +73,13 @@ class PostInventoryAdjustmentAmendmentStockDeltaAction
 
             if (! $product) {
                 throw new \RuntimeException('Inventory adjustment amendment product could not be resolved.');
+            }
+
+            $plan = app(LotRevisionPlanner::class)->adjustment($warehouse,$product,$document->ulid,$oldDelta,$newDelta,
+                $afterByProduct[$productUlid]['lot_inputs'] ?? null);
+            $plans[$productUlid] = $plan;
+            if (bccomp($movementDelta,'0',6)===0 && ($plan===null || $plan['changes']===[])) {
+                continue;
             }
 
             $unitCost = bcadd(
@@ -97,11 +95,13 @@ class PostInventoryAdjustmentAmendmentStockDeltaAction
             $this->postMovement->execute([
                 'warehouse' => $warehouse,
                 'product' => $product,
-                'movement_type' => bccomp($movementDelta, '0', 6) > 0
-                    ? StockMovementType::AdjustmentIn
-                    : StockMovementType::AdjustmentOut,
+                'movement_type' => match (bccomp($movementDelta,'0',6)) {
+                    1 => StockMovementType::AdjustmentIn, -1 => StockMovementType::AdjustmentOut,
+                    default => StockMovementType::LotReclassification,
+                },
+                'lot_revision' => $plan===null ? null : ['changes'=>$plan['changes'],'number'=>$revisionNumber],
                 'quantity' => $movementDelta,
-                'unit_cost' => $unitCost,
+                'unit_cost' => bccomp($movementDelta,'0',6)===0 ? '0.0000' : $unitCost,
                 'reference_type' => 'inventory_adjustment_amendment',
                 'reference_ulid' => $document->ulid,
                 'reference_line_ulid' => null,
@@ -138,6 +138,7 @@ class PostInventoryAdjustmentAmendmentStockDeltaAction
                 'price' => $line['price'],
                 'amount' => $line['amount'],
                 'remarks' => $line['remarks'],
+                'lot_inputs' => isset($plans[$product->ulid]) ? app(LotRevisionPlanner::class)->selection($warehouse,$product,$plans[$product->ulid],$effectiveDelta) : null,
                 'product' => $line['product'],
             ];
         }

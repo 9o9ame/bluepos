@@ -105,6 +105,11 @@ final class ProductLotAllocator
             return null;
         }
         $this->assertProjection($balance);
+        if (($data['reference_type'] ?? null) === 'inventory_adjustment_amendment'
+            && in_array($type,[StockMovementType::AdjustmentIn,StockMovementType::AdjustmentOut,StockMovementType::LotReclassification],true)
+            && isset($data['lot_revision'])) {
+            return $this->applyRevisionDelta($balance,$warehouse,$product,$data['lot_revision']['changes'],$quantity,$data['lot_revision']['number']);
+        }
         if ($type === StockMovementType::Purchase) {
             $entries = [$this->receipt($warehouse, $product, $data['lot_identity'] ?? [], $quantity)];
         } elseif ($type === StockMovementType::Sale) {
@@ -151,6 +156,38 @@ final class ProductLotAllocator
         }
 
         return ['version' => 1, 'kind' => 'posting', 'entries' => $entries];
+    }
+
+    /**
+     * Apply a server-computed revision delta under the existing tenant lock.
+     * Per-lot negatives must remain physically available; positives restore
+     * the exact old identity or create an explicitly verified new identity.
+     */
+    public function applyRevisionDelta(StockBalance $balance, Warehouse $warehouse, Product $product, array $changes, string $expected, int $revision): array
+    {
+        $this->assertProjection($balance);
+        $sum = '0.000000';
+        $entries = [];
+        foreach ($changes as $row) {
+            $quantity = $row['quantity'];
+            if (bccomp($quantity,'0',6) < 0) {
+                $batch = $this->batches((int) $warehouse->tenant_id,$warehouse->id,$product->id)
+                    ->where('batch_number',$row['batch_number'])->where('expiry_date',$row['expiry_date'])->lockForUpdate()->first();
+                if (! $batch) {
+                    throw new ApiException('LOT_RECONCILIATION_REQUIRED','The corrected original lot is missing.',409);
+                }
+                $entry = $this->change($batch,$quantity);
+            } else {
+                $entry = $this->receipt($warehouse,$product,$row,$quantity);
+            }
+            $entries[] = [...$entry,'previous_effective_quantity'=>$row['previous_effective_quantity'],
+                'effective_quantity'=>$row['effective_quantity'],'revision_number'=>$revision,'physical_verified'=>true];
+            $sum = bcadd($sum,$quantity,6);
+        }
+        if (bccomp($sum,$expected,6)!==0) {
+            throw new ApiException('LOT_RECONCILIATION_REQUIRED','Revision allocation does not match the movement.',409);
+        }
+        return ['version'=>1,'kind'=>'revision','entries'=>$entries];
     }
 
     /** FEFO recommendation: expired lots excluded even on backdated sales. */

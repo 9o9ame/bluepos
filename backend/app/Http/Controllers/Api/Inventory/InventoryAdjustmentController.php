@@ -215,6 +215,7 @@ class InventoryAdjustmentController extends Controller
         $this->authorize('update', $document);
 
         $data = $request->validate([
+            ...\App\Http\Requests\Inventory\InventoryLotInputRules::rules(false,'lines.*.'),
             'revision_reason' => ['required', 'string', 'max:500'],
             'account_ulid' => ['required', 'string', 'size:26'],
             'adjustment_date' => ['required', 'date'],

@@ -11,18 +11,18 @@ import '../../pages/ProductLots.css'
 export type ReturnLotEditorState = {
   key: string; productUlid: string; productName: string; required: string
   mode: 'source' | 'receipt' | 'existing' | 'count'; sourceLots?: ReturnableLot[]; value?: InventoryLotInput | null
-  warehouseUlid?: string; inventory?: boolean
+  warehouseUlid?: string; inventory?: boolean; revision?: boolean; previousRemoval?: InventoryLotInput | null
 }
 const emptyRow = (): ReturnLotEntry => ({batch_number:'', expiry_date:'', quantity:''})
 const validQty = (value:string) => /^\d+(?:\.\d{1,6})?$/.test(value) && scaled(value)>0n
 
-export function ReturnLotEditor({productUlid,productName,required,mode,sourceLots,value,warehouseUlid,inventory,onApply,onClose}:Omit<ReturnLotEditorState,'key'> & {
+export function ReturnLotEditor({productUlid,productName,required,mode,sourceLots,value,warehouseUlid,inventory,revision,previousRemoval,onApply,onClose}:Omit<ReturnLotEditorState,'key'> & {
   onApply: (input:InventoryLotInput)=>void; onClose:()=>void
 }) {
   const {session}=useAuth()
   const query=useQuery({
-    queryKey:[session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,'return-lots',productUlid,mode==='count'],
-    queryFn:()=>mode==='count'?fetchProductLotsForCount(productUlid):fetchProductLots(productUlid),enabled:mode!=='source',staleTime:0,refetchOnMount:'always',
+    queryKey:[session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,'return-lots',productUlid,mode==='count'||!!revision],
+    queryFn:()=>mode==='count'||revision?fetchProductLotsForCount(productUlid):fetchProductLots(productUlid),enabled:mode!=='source',staleTime:0,refetchOnMount:'always',
   })
   const [verified,setVerified]=useState(false)
   const [countMovement,setCountMovement]=useState<string|null>(null)
@@ -36,7 +36,10 @@ export function ReturnLotEditor({productUlid,productName,required,mode,sourceLot
     setVerified(false);setCountMovement(data.last_movement_ulid)
   },[mode,data?.last_movement_ulid,countMovement,value?.expected_last_movement_ulid])
   const scopeOK=mode==='source'||(data?.active && (!warehouseUlid||data.warehouse_ulid===warehouseUlid))
-  const options=mode==='source'?(sourceLots??[]):(data?.lots??[]).filter(l=>mode==='count'||scaled(l.quantity)>0n).map(l=>({...l,lot_ulid:l.ulid}))
+  const options=mode==='source'?(sourceLots??[]):(data?.lots??[]).map(l=>{
+    const released=revision&&mode==='existing'?scaled(previousRemoval?.entries.find(row=>row.lot_ulid===l.ulid)?.quantity??'0'):0n
+    return {...l,lot_ulid:l.ulid,quantity:displayQuantity(scaled(l.quantity)+released)}
+  }).filter(l=>mode==='count'||scaled(l.quantity)>0n)
   const selections=options.filter(l=>mode==='count'||(quantities[l.lot_ulid]&&quantities[l.lot_ulid]!=='0')).map(l=>({lot_ulid:l.lot_ulid,quantity:quantities[l.lot_ulid]??''}))
   const entries:ReturnLotEntry[]=mode==='receipt'?rows:mode==='count'?[...selections,...rows]:selections
   const total=entries.reduce((sum,row)=>sum+scaled(row.quantity),0n)
@@ -46,10 +49,11 @@ export function ReturnLotEditor({productUlid,productName,required,mode,sourceLot
       total>0n && entries.every(row=>validQty(row.quantity)) &&
       (mode==='receipt'?rows.every(validIdentity):entries.every(row=>scaled(row.quantity)<=scaled(options.find(lot=>lot.lot_ulid===row.lot_ulid)?.quantity??'0'))))
   const change=(index:number,patch:Partial<ReturnLotEntry>)=>setRows(previous=>previous.map((row,i)=>i===index?{...row,...patch}:row))
-  return <UiModal title={(mode==='count'?'Physical lot count':inventory?'Inventory lots':'Return lots')+' · '+productName} size="lg" onClose={onClose}
+  return <UiModal title={(mode==='count'?'Physical lot count':revision?'Revised effective lots':inventory?'Inventory lots':'Return lots')+' · '+productName} size="lg" onClose={onClose}
     footer={<><UiButton label="Cancel" onClick={onClose}/><UiButton variant="info" label="Apply verified lots" disabled={!valid} onClick={()=>onApply({verified:true,...(mode==='count'&&data?.last_movement_ulid?{expected_last_movement_ulid:data.last_movement_ulid}:{}),entries:entries.map(row=>!row.lot_ulid?{batch_number:row.batch_number?.trim()||null,expiry_date:row.expiry_date||null,quantity:row.quantity}:row)})}/></>}>
     <div className="lot-review">
       <strong>Required: {required} base units</strong>
+      {revision&&<p>Enter the complete corrected allocation, not just the difference. For removals, available includes the original units already withdrawn by this document; posting checks the actual signed correction.</p>}
       {mode!=='source'&&query.isLoading?<UiSkeleton label="Checking lot balances"/>:
       mode!=='source'&&query.isError?<p role="alert">Could not load lots. Reopen and try again.</p>:
       !scopeOK?<p role="status">Lot tracking is not active for this product in the selected warehouse. If needed, switch to the document warehouse before selecting lots.</p>:

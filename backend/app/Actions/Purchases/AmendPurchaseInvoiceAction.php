@@ -146,6 +146,7 @@ class AmendPurchaseInvoiceAction
                 $before,
                 $prepared['lines'],
                 $revisionNumber,
+                (bool) ($data['lot_revision_verified'] ?? false),
             );
 
             $previousJournal = $this->effectiveJournal($invoice, $before);

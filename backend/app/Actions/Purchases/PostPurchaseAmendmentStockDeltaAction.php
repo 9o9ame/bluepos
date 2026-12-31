@@ -3,6 +3,8 @@
 namespace App\Actions\Purchases;
 
 use App\Actions\Inventory\StockLedgerLock;
+use App\Actions\Inventory\LotRevisionPlanner;
+use App\Actions\Inventory\ProductLotAllocator;
 use App\Enums\StockMovementType;
 use App\Exceptions\ApiException;
 use App\Models\Product;
@@ -28,15 +30,9 @@ class PostPurchaseAmendmentStockDeltaAction
         array $before,
         array $afterLines,
         int $revisionNumber,
+        bool $lotVerified = false,
     ): void {
         $tenantId = $this->tenantContext->tenantId();
-        $affectedProducts = array_map(fn ($line) => (string) ($line['product']['ulid'] ?? ''), $before['lines'] ?? []);
-        foreach ($afterLines as $line) {
-            $item = $line['product'] ?? null;
-            $affectedProducts[] = $item instanceof Product ? $item->ulid : (string) ($item['ulid'] ?? '');
-        }
-        app(\App\Actions\Inventory\ProductLotAllocator::class)->assertUnsupported($tenantId, (int) $invoice->warehouse_id, $affectedProducts);
-
         $beforeByProduct = [];
         foreach (($before['lines'] ?? []) as $line) {
             $productUlid = (string) ($line['product']['ulid'] ?? '');
@@ -73,11 +69,13 @@ class PostPurchaseAmendmentStockDeltaAction
 
         $afterByProduct = [];
         $products = [];
+        $afterRows = [];
         foreach ($afterLines as $line) {
             /** @var Product $product */
             $product = $line['product'];
             $productUlid = $product->ulid;
             $products[$productUlid] = $product;
+            $afterRows[$productUlid][] = $line;
 
             $freeBase = bcmul(
                 (string) $line['free_pcs'],
@@ -125,13 +123,6 @@ class PostPurchaseAmendmentStockDeltaAction
             $deltaQty = bcsub($afterState['quantity'], $beforeState['quantity'], 6);
             $deltaValue = bcsub($afterState['value'], $beforeState['value'], 4);
 
-            if (
-                bccomp($deltaQty, '0', 6) === 0
-                && bccomp($deltaValue, '0', 4) === 0
-            ) {
-                continue;
-            }
-
             /** @var Product|null $product */
             $product = $products[$productUlid] ?? Product::query()
                 ->forTenant($tenantId)
@@ -146,6 +137,14 @@ class PostPurchaseAmendmentStockDeltaAction
                 );
             }
 
+            $invoice->loadMissing('warehouse');
+            $plan = app(LotRevisionPlanner::class)->purchase($invoice->warehouse,$product,$invoice->ulid,
+                $beforeState['quantity'],$afterState['quantity'],$afterRows[$productUlid] ?? []);
+            $lotChanged = $plan !== null && $plan['changes'] !== [];
+            if (bccomp($deltaQty,'0',6)===0 && bccomp($deltaValue,'0',4)===0 && ! $lotChanged) {
+                continue;
+            }
+
             if (
                 isset($beforeByProduct[$productUlid])
                 && $this->hasDownstreamExternalMovement($invoice, $product)
@@ -155,6 +154,10 @@ class PostPurchaseAmendmentStockDeltaAction
                     'This product has stock activity after the posted purchase. Its received quantity or cost cannot be changed safely.',
                     409,
                 );
+            }
+
+            if ($lotChanged && ! $lotVerified) {
+                throw new ApiException('LOT_REVISION_CONFIRMATION_REQUIRED','Verify the physical purchase batch labels, expiry and quantities before amending stock.',422);
             }
 
             $idempotencyKey = 'purchase-amend-stock:'.$invoice->ulid.':'.$revisionNumber.':'.$productUlid;
@@ -222,6 +225,31 @@ class PostPurchaseAmendmentStockDeltaAction
                 );
             }
 
+            $allocator = app(ProductLotAllocator::class);
+            $allocations = null;
+            if ($plan !== null) {
+                if ($lotChanged && bccomp($deltaQty,'0',6)===0) {
+                    // Keep the existing valued correction grain independent
+                    // from a verified zero-net batch identity correction.
+                    $reallocation = $allocator->applyRevisionDelta($balance,$invoice->warehouse,$product,$plan['changes'],'0.000000',$revisionNumber);
+                    $reclassification = StockMovement::query()->create([
+                        'tenant_id'=>$tenantId,'branch_id'=>$invoice->branch_id,'warehouse_id'=>$invoice->warehouse_id,'product_id'=>$product->id,
+                        'movement_type'=>StockMovementType::LotReclassification,'quantity'=>'0.000000','unit_cost'=>'0.0000','total_cost'=>'0.0000',
+                        'reference_type'=>'purchase_invoice_amendment','reference_ulid'=>$invoice->ulid,'reference_line_ulid'=>null,
+                        'occurred_at'=>now(),'posted_by'=>$this->tenantContext->userId(),'idempotency_key'=>$idempotencyKey.':lot-reclass',
+                        'notes'=>'Purchase lot identity correction revision '.$revisionNumber,'lot_allocations'=>$reallocation,
+                    ]);
+                    $balance->last_movement_id = $reclassification->id;
+                    $balance->save();
+                    $allocator->assertProjection($balance);
+                }
+                if (bccomp($deltaQty,'0',6)===0 && bccomp($deltaValue,'0',4)===0) {
+                    continue;
+                }
+                $allocations = $allocator->applyRevisionDelta($balance,$invoice->warehouse,$product,
+                    bccomp($deltaQty,'0',6)===0 ? [] : $plan['changes'],$deltaQty,$revisionNumber);
+            }
+
             $unitCost = bccomp($deltaQty, '0', 6) === 0
                 ? null
                 : bcdiv(
@@ -250,6 +278,7 @@ class PostPurchaseAmendmentStockDeltaAction
                 'posted_by' => $this->tenantContext->userId(),
                 'idempotency_key' => $idempotencyKey,
                 'notes' => 'Purchase invoice revision '.$revisionNumber,
+                'lot_allocations' => $allocations,
             ]);
 
             $balance->quantity = $newQty;
@@ -259,6 +288,9 @@ class PostPurchaseAmendmentStockDeltaAction
                 : bcdiv($newValue, $newQty, 4);
             $balance->last_movement_id = $movement->id;
             $balance->save();
+            if ($allocations !== null) {
+                $allocator->assertProjection($balance);
+            }
         }
     }
 
@@ -293,7 +325,7 @@ class PostPurchaseAmendmentStockDeltaAction
             ->where('product_id', $product->id)
             ->where('id', '>', $firstOwnMovementId)
             ->where(function ($q) use ($invoice): void {
-                $q->where('reference_type', '!=', 'purchase_invoice_amendment')
+                $q->whereNotIn('reference_type', ['purchase_invoice','purchase_invoice_amendment'])
                     ->orWhere('reference_ulid', '!=', $invoice->ulid)
                     ->orWhereNull('reference_ulid');
             })

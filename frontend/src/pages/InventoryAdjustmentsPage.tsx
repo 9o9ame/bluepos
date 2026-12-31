@@ -694,6 +694,7 @@ export function InventoryAdjustmentsPage() {
           notes: documentNotes.trim() || null,
           lines: amendmentLines.map((line) => ({
             product_ulid: line.product?.ulid ?? '',
+            lot_inputs:line.lot_inputs??null,
             qty_plus: Number(line.qty_plus) > 0 ? line.qty_plus : '0',
             qty_minus: Number(line.qty_minus) > 0 ? line.qty_minus : '0',
             notes: line.remarks,
@@ -1351,7 +1352,7 @@ export function InventoryAdjustmentsPage() {
               </UiButton>
             </div>
             <div className="inventory-adjustments-footer-actions">
-              {canAdjust&&document?.status!=='posted'&&productUlid&&(lotProduct?.track_batch||lotProduct?.track_expiry||lotInputs)&&<UiButton label={lotInputs?'Edit verified lots':'Verify lots'} disabled={scaled(qtyPlus)<=0n&&scaled(qtyMinus)<=0n} onClick={()=>setLotEditorOpen(true)}/>}
+              {canAdjust&&productUlid&&(lotProduct?.track_batch||lotProduct?.track_expiry||lotInputs)&&<UiButton label={lotInputs?'Edit verified lots':'Verify lots'} disabled={scaled(qtyPlus)<=0n&&scaled(qtyMinus)<=0n} onClick={()=>setLotEditorOpen(true)}/>}
               <UiButton
                 variant="primary"
                 onClick={newDocument}
@@ -1524,7 +1525,7 @@ export function InventoryAdjustmentsPage() {
           </div>
         </>
       ) : null}
-      {lotEditorOpen&&<ReturnLotEditor productUlid={productUlid} productName={lotProduct?.name??productSearch} required={displayQuantity(scaled(qtyPlus||qtyMinus))} mode={scaled(qtyPlus)>0n?'receipt':'existing'} inventory warehouseUlid={document?.warehouse?.ulid??session?.warehouse.ulid} value={lotInputs} onClose={()=>setLotEditorOpen(false)} onApply={value=>{setLotInputs(value);setLotEditorOpen(false)}}/>}
+      {lotEditorOpen&&<ReturnLotEditor productUlid={productUlid} productName={lotProduct?.name??productSearch} required={displayQuantity(scaled(qtyPlus||qtyMinus))} mode={scaled(qtyPlus)>0n?'receipt':'existing'} inventory revision={document?.status==='posted'} previousRemoval={document?.lines?.find(row=>row.product?.ulid===productUlid&&scaled(row.qty_minus)>0n)?.lot_inputs} warehouseUlid={document?.warehouse?.ulid??session?.warehouse.ulid} value={lotInputs} onClose={()=>setLotEditorOpen(false)} onApply={value=>{setLotInputs(value);setLotEditorOpen(false)}}/>}
     </section>
   )
 }

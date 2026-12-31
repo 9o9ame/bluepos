@@ -65,6 +65,7 @@ export function amendPurchase(
   ulid: string,
   payload: Partial<PurchaseHeaderPayload> & {
     revision_reason: string
+    lot_revision_verified?: boolean
     lines: PurchaseLinePayload[]
   },
   idempotencyKey: string,

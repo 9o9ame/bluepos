@@ -1820,6 +1820,7 @@ export function PurchasesPage({
             tax_type: shellTaxType,
             payment_terms: shellPaymentTerms,
             revision_reason: 'Posted Purchase Invoice corrected from Purchase Invoice screen',
+            lot_revision_verified:true,
             lines: amendmentLines,
           },
           amendmentIdempotencyKeyRef.current,
@@ -1962,6 +1963,7 @@ export function PurchasesPage({
           ? !canEdit
           : !canCreate)
     ) return
+    if (status === 'posted' && !(await askConfirm('Amend this posted purchase? Verify actual batch numbers, expiry dates and quantities before confirming. Existing stock and accounting corrections will be recorded.'))) return
     setError(null)
     try {
       await saveMutation.mutateAsync()

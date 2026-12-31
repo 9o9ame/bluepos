@@ -362,6 +362,7 @@ export function amendInventoryAdjustment(
     adjustment_date: string
     notes?: string | null
     lines: Array<{
+      lot_inputs?: InventoryLotInput|null
       product_ulid: string
       qty_plus?: string | null
       qty_minus?: string | null
