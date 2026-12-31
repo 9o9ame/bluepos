@@ -23,6 +23,8 @@ import {
   DISPLAY_FIELD_OPTIONS,
   PRICE_FIELD_OPTIONS,
   browserPrintDialogPrinter,
+  buildBarcodeLabelPreview,
+  getBarcodeStylePreset,
   getActiveBarcodeStyles,
   isBarcodeTypeSupported,
   loadBarcodePrintSettings,
@@ -30,7 +32,6 @@ import {
   migrateLegacyPrintStyle,
   printBarcodeBatch,
   printBarcodeLabels,
-  renderBarcodeSvg,
   saveBarcodePrintSettings,
   validateBarcodeValue,
   type BarcodeLabelSize,
@@ -42,16 +43,9 @@ import {
 import { useAuth } from '../features/auth/AuthProvider'
 import { useWorkspace, useWorkspaceHandlers } from '../features/workspace/WorkspaceProvider'
 import type { Product, ProductBarcode, ProductPrice } from '../types/catalog'
+import { activeBarcodes, selectedBarcode, queueId, parseLabelQuantity, queueTotal, filterBarcodeProducts, addProductsToQueue, updateQueueQuantity, validateQueue, type RangeMode, type PrintQueueLine } from '../components/products/barcodeQueue'
+import { parseBarcodeGeometry } from '../components/products/barcodeLabelGeometry'
 import './BarcodePrintingPage.css'
-
-type RangeMode = 'product_number' | 'sku'
-
-type PrintQueueLine = {
-  id: string
-  product: Product
-  barcodeUlid: string
-  quantity: number
-}
 
 const PRICE_TYPE_MAP: Record<
   Exclude<PriceFieldOption, 'NONE' | 'SELLING_WITH_UNIT' | 'SUB_SELLING_WITH_UNIT'>,
@@ -60,21 +54,6 @@ const PRICE_TYPE_MAP: Record<
   WHOLESALE: 'wholesale',
   SELLING: 'retail',
   SUB_SELLING: 'minimum_sale',
-}
-
-function activeBarcodes(product: Product): ProductBarcode[] {
-  return (product.barcodes ?? []).filter(
-    (barcode) => barcode.is_active && barcode.barcode.trim() !== '',
-  )
-}
-
-function selectedBarcode(line: PrintQueueLine | null): ProductBarcode | null {
-  if (!line) return null
-  return (
-    activeBarcodes(line.product).find(
-      (barcode) => barcode.ulid === line.barcodeUlid,
-    ) ?? null
-  )
 }
 
 function priceFor(product: Product, priceField: PriceFieldOption): string {
@@ -126,34 +105,18 @@ function displayText(
   return product.name
 }
 
-function queueId(productUlid: string, barcodeUlid: string) {
-  return `${productUlid}:${barcodeUlid}`
-}
-
-function productNumberValue(productNumber: string): number | null {
-  const normalized = productNumber.replace(/\D+/g, '')
-  if (!normalized) return null
-  const value = Number(normalized)
-  return Number.isFinite(value) ? value : null
-}
-
-function skuInRange(sku: string | null, from: string, to: string): boolean {
-  const value = (sku ?? '').trim().toUpperCase()
-  if (!value) return false
-  const fromKey = from.trim().toUpperCase()
-  const toKey = to.trim().toUpperCase()
-  if (fromKey && value < fromKey) return false
-  if (toKey && value > toKey) return false
-  return true
-}
-
 export function BarcodePrintingPage() {
+  const { session } = useAuth()
+  const scope = [session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid]
+  // Dispose the old queue synchronously on an identity/location change.
+  return <BarcodePrintingPageContent key={JSON.stringify(scope)}/>
+}
+
+function BarcodePrintingPageContent() {
   const { productUlid } = useParams()
   const { session } = useAuth()
   const { closeActiveTab } = useWorkspace()
   const initializedProduct = useRef<string | null>(null)
-  const contextKey = [session?.tenant.ulid, session?.branch.ulid, session?.warehouse.ulid].join(':')
-  const previousContextKey = useRef(contextKey)
   const remembered = useMemo(() => loadBarcodePrintSettings(), [])
 
   const [search, setSearch] = useState('')
@@ -174,7 +137,6 @@ export function BarcodePrintingPage() {
   const [displayField, setDisplayField] =
     useState<DisplayFieldOption>('PRODUCT_NAME')
   const [priceField, setPriceField] = useState<PriceFieldOption>('SELLING')
-  const [printString, setPrintString] = useState('[PRODUCT_NAME]')
   const [labelSize] = useState<BarcodeLabelSize>(remembered.labelSize)
   const [printStyle, setPrintStyle] = useState<BarcodeStyleId>(
     migrateLegacyPrintStyle(
@@ -188,37 +150,47 @@ export function BarcodePrintingPage() {
   )
   const [styleModalOpen, setStyleModalOpen] = useState(false)
   const [showPrice, setShowPrice] = useState(remembered.showPrice)
-  const [marginLeftMm, setMarginLeftMm] = useState(remembered.marginLeftMm)
-  const [marginTopMm, setMarginTopMm] = useState(remembered.marginTopMm)
-  const [scaleFactor, setScaleFactor] = useState(remembered.scaleFactor)
+  const [marginLeftMm, setMarginLeftMm] = useState(String(remembered.marginLeftMm))
+  const [marginTopMm, setMarginTopMm] = useState(String(remembered.marginTopMm))
+  const [scaleFactor, setScaleFactor] = useState(String(remembered.scaleFactor))
 
   const [queue, setQueue] = useState<PrintQueueLine[]>([])
+  const queueRef = useRef<PrintQueueLine[]>([])
+  const previewViewport = useRef<HTMLDivElement>(null)
+  const [previewBounds, setPreviewBounds] = useState({width:0,height:0})
+  useEffect(() => {
+    const node = previewViewport.current
+    if (!node) return
+    const observer = new ResizeObserver(([entry]) => setPreviewBounds({width:entry.contentRect.width,height:entry.contentRect.height}))
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+
+  function replaceQueue(next: PrintQueueLine[]) {
+    queueRef.current = next
+    setQueue(next)
+  }
   const [selectedQueueId, setSelectedQueueId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (previousContextKey.current === contextKey) return
-    previousContextKey.current = contextKey
-    initializedProduct.current = null
-    setQueue([])
-    setSelectedQueueId(null)
-    setError(null)
-  }, [contextKey])
 
   const categories = useQuery({
-    queryKey: [session?.tenant.ulid, 'barcode-print-categories'],
+    queryKey: [session?.tenant.ulid,session?.membership.ulid, 'barcode-print-categories'],
+    enabled: Boolean(session),
     queryFn: fetchCategories,
   })
 
   const brands = useQuery({
-    queryKey: [session?.tenant.ulid, 'barcode-print-brands'],
+    queryKey: [session?.tenant.ulid,session?.membership.ulid, 'barcode-print-brands'],
+    enabled: Boolean(session),
     queryFn: fetchBrands,
   })
 
   const productsQuery = useQuery({
-    queryKey: [session?.tenant.ulid, session?.branch.ulid, session?.warehouse.ulid,
+    queryKey: [session?.tenant.ulid, session?.branch.ulid, session?.warehouse.ulid,session?.membership.ulid,
       'barcode-print-products', search, categoryUlid, brandUlid],
-    queryFn: () =>
+    enabled:Boolean(session),
+    queryFn: ({signal}) =>
       fetchProducts({
         q: search || undefined,
         page: 1,
@@ -226,13 +198,13 @@ export function BarcodePrintingPage() {
         category_ulid: categoryUlid || undefined,
         brand_ulid: brandUlid || undefined,
         status: 'active',
-      }),
+      }, {signal}),
   })
 
   const initialProductQuery = useQuery({
-    queryKey: [session?.tenant.ulid, 'barcode-print-initial-product', productUlid],
+    queryKey: [session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid, 'barcode-print-initial-product', productUlid],
     queryFn: () => fetchProduct(productUlid ?? ''),
-    enabled: Boolean(productUlid),
+    enabled: Boolean(session && productUlid),
   })
 
   const products = productsQuery.data?.data ?? []
@@ -247,50 +219,19 @@ export function BarcodePrintingPage() {
     setActiveStyles(getActiveBarcodeStyles())
   }
 
-  function addProduct(product: Product, qty = 1) {
-    const barcodes = activeBarcodes(product)
-    if (barcodes.length === 0) {
-      setError(`${product.name} has no active barcode.`)
-      return
+  function addProducts(productsToAdd: Product[], qty = 1) {
+    try {
+      const result = addProductsToQueue(queueRef.current, productsToAdd, qty, {includeSubBarcodes,addWithExisting})
+      replaceQueue(result.queue)
+      setSelectedQueueId(result.selectedId)
+      setError(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to add barcode labels.')
     }
+  }
 
-    const chosen = includeSubBarcodes
-      ? barcodes
-      : [barcodes.find((row) => row.is_primary) ?? barcodes[0]]
-
-    setQueue((current) => {
-      const next = [...current]
-
-      for (const barcode of chosen) {
-        const id = queueId(product.ulid, barcode.ulid)
-        const existingIndex = next.findIndex((row) => row.id === id)
-
-        if (existingIndex >= 0) {
-          if (addWithExisting) {
-            next[existingIndex] = {
-              ...next[existingIndex],
-              quantity: Math.min(
-                999,
-                next[existingIndex].quantity + qty,
-              ),
-            }
-          }
-          continue
-        }
-
-        next.push({
-          id,
-          product,
-          barcodeUlid: barcode.ulid,
-          quantity: qty,
-        })
-      }
-
-      return next
-    })
-
-    setSelectedQueueId(queueId(product.ulid, chosen[0].ulid))
-    setError(null)
+  function addProduct(product: Product, qty = 1) {
+    addProducts([product], qty)
   }
 
   useEffect(() => {
@@ -305,68 +246,56 @@ export function BarcodePrintingPage() {
   const selectedLine =
     queue.find((row) => row.id === selectedQueueId) ?? queue[0] ?? null
   const previewBarcode = selectedBarcode(selectedLine)
-  const previewProduct = selectedLine?.product ?? null
-  const previewPrice = previewProduct
-    ? priceFor(previewProduct, priceField)
-    : ''
-  const previewDisplay = previewProduct
-    ? displayText(previewProduct, displayField, previewBarcode)
-    : ''
+  const style = getBarcodeStylePreset(printStyle)
+  const preview = useMemo(() => {
+    if (!selectedLine) return {label:null,error:null}
+    try { return {label:buildBarcodeLabelPreview(buildPayload(selectedLine,1)),error:null} }
+    catch (err) { return {label:null,error:err instanceof Error ? err.message : 'Unable to render the selected label.'} }
+    // buildPayload reads only these current settings and the authenticated tenant.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedLine,session?.tenant.ulid,session?.tenant.name,session?.tenant.currency_code,displayField,priceField,showPrice,barcodeType,printStyle,marginLeftMm,marginTopMm,scaleFactor,labelSize,activeStyles])
+  const previewDimensions = preview.label?.style ?? style
+  const widthPx = previewDimensions.labelWidthMm * 96 / 25.4
+  const heightPx = previewDimensions.labelHeightMm * 96 / 25.4
+  // The shared HTML retains actual mm geometry; only the outer preview display scales to fit.
+  const fit = Math.max(0.01,Math.min(1, previewBounds.width / widthPx, previewBounds.height / heightPx))
 
-  const previewValidation = useMemo(() => {
-    if (!previewBarcode) return null
-    if (!isBarcodeTypeSupported(barcodeType)) {
-      return `${barcodeType} is not supported by the current barcode library.`
-    }
-    return validateBarcodeValue(previewBarcode.barcode, barcodeType)
-  }, [previewBarcode, barcodeType])
-
-  const previewSvg = useMemo(() => {
-    if (!previewBarcode || previewValidation) return null
+  function updateQuantity(id: string, quantity: string) {
     try {
-      return renderBarcodeSvg(previewBarcode.barcode, barcodeType)
-    } catch {
-      return null
+      replaceQueue(updateQueueQuantity(queueRef.current,id,quantity))
+      setError(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid label quantity. No changes were made.')
     }
-  }, [previewBarcode, barcodeType, previewValidation])
-
-  function updateQuantity(id: string, quantity: number) {
-    const safe = Math.max(1, Math.min(999, Math.floor(quantity || 1)))
-    setQueue((current) =>
-      current.map((row) =>
-        row.id === id ? { ...row, quantity: safe } : row,
-      ),
-    )
   }
 
   function changeBarcode(line: PrintQueueLine, barcodeUlid: string) {
     const nextId = queueId(line.product.ulid, barcodeUlid)
-    if (nextId !== line.id && queue.some((row) => row.id === nextId)) {
+    if (nextId !== line.id && queueRef.current.some(row => row.id === nextId)) {
       setError('This barcode is already in the print queue.')
       return
     }
-
-    setError(null)
-    setQueue((current) => {
-      const duplicate = current.some((row) => row.id === nextId && row.id !== line.id)
-      if (duplicate) return current
-      return current.map((row) =>
-        row.id === line.id ? { ...row, id: nextId, barcodeUlid } : row,
-      )
-    })
-
+    if (!activeBarcodes(line.product).some(barcode => barcode.ulid === barcodeUlid)) {
+      setError('The selected barcode is not active.')
+      return
+    }
+    replaceQueue(queueRef.current.map(row => row.id === line.id ? {...row,id:nextId,barcodeUlid} : row))
     setSelectedQueueId(nextId)
+    setError(null)
   }
 
   function removeSelected() {
     if (!selectedLine) return
-    setQueue((current) =>
-      current.filter((row) => row.id !== selectedLine.id),
-    )
+    replaceQueue(queueRef.current.filter(row => row.id !== selectedLine.id))
     setSelectedQueueId(null)
+    setError(null)
   }
 
   function autoFill() {
+    if (!productsQuery.data || productsQuery.isFetching || productsQuery.isError) {
+      setError('Wait for the matching product list to finish loading successfully before adding labels.')
+      return
+    }
     if (!ignoreStockQty) {
       setError(
         'Ignore Stock Qty is off, but the product list does not include trustworthy available-stock quantities. Enable Ignore Stock Qty, or wait until stock is included in this list payload.',
@@ -379,40 +308,21 @@ export function BarcodePrintingPage() {
       return
     }
 
-    const fromRaw = rangeFrom.trim()
-    const toRaw = rangeTo.trim()
-    const rawQty = Number(multiplier)
-    if (!Number.isSafeInteger(rawQty) || rawQty < 1 || rawQty > 999) {
-      setError('MF must be a whole number between 1 and 999.')
-      return
+    try {
+      const qty = parseLabelQuantity(multiplier)
+      const matched = filterBarcodeProducts(products,rangeMode,rangeFrom,rangeTo)
+      if (!matched.length) throw new Error('No products match the Auto Fill criteria.')
+      addProducts(matched,qty)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid Auto Fill criteria.')
     }
-    const qty = rawQty
-
-    const matched = products.filter((product) => {
-      if (!fromRaw && !toRaw) return true
-
-      if (rangeMode === 'sku') {
-        return skuInRange(product.sku, fromRaw, toRaw)
-      }
-
-      const from = fromRaw ? Number(fromRaw) : null
-      const to = toRaw ? Number(toRaw) : null
-      const value = productNumberValue(product.product_number)
-      if (value === null) return false
-      if (from !== null && Number.isFinite(from) && value < from) return false
-      if (to !== null && Number.isFinite(to) && value > to) return false
-      return true
-    })
-
-    if (matched.length === 0) {
-      setError('No products match the Auto Fill criteria.')
-      return
-    }
-
-    matched.forEach((product) => addProduct(product, qty))
   }
 
   function addFilteredProducts() {
+    if (!productsQuery.data || productsQuery.isFetching || productsQuery.isError) {
+      setError('Wait for the matching product list to finish loading successfully before adding labels.')
+      return
+    }
     if ((productsQuery.data?.meta.total ?? 0) > products.length) {
       setError('Only the first 100 matching products are loaded. Narrow filters before adding products; no incomplete batch was added.')
       return
@@ -421,7 +331,7 @@ export function BarcodePrintingPage() {
       setError('No products match the selected filter.')
       return
     }
-    products.forEach((product) => addProduct(product, 1))
+    addProducts(products,1)
   }
 
   function saveSettings() {
@@ -430,19 +340,16 @@ export function BarcodePrintingPage() {
       showPrice,
       barcodeType,
       printStyle,
-      marginLeftMm,
-      marginTopMm,
-      scaleFactor,
+      ...parseBarcodeGeometry(marginLeftMm,marginTopMm,scaleFactor),
     })
   }
 
   function buildPayload(line: PrintQueueLine, copies: number) {
     const barcode = selectedBarcode(line)
-    if (!barcode) return null
-
-    const validationError = validateBarcodeValue(barcode.barcode, barcodeType)
-    if (validationError) {
-      throw new Error(`${line.product.name}: ${validationError}`)
+    if (!barcode) throw new Error(`${line.product.name} has no active printable barcode.`)
+    if (style.showBarcode) {
+      const validationError = validateBarcodeValue(barcode.barcode, barcodeType)
+      if (validationError) throw new Error(`${line.product.name}: ${validationError}`)
     }
 
     return {
@@ -458,9 +365,7 @@ export function BarcodePrintingPage() {
       showPrice: showPrice && priceField !== 'NONE',
       barcodeType,
       printStyle,
-      marginLeftMm,
-      marginTopMm,
-      scaleFactor,
+      ...parseBarcodeGeometry(marginLeftMm,marginTopMm,scaleFactor),
       showBusinessName: true,
       showProductNumber: true,
       showUnit: true,
@@ -476,11 +381,6 @@ export function BarcodePrintingPage() {
 
     try {
       const payload = buildPayload(selectedLine, selectedLine.quantity)
-      if (!payload) {
-        setError('The selected row has no printable barcode.')
-        return
-      }
-
       saveSettings()
       printBarcodeLabels(payload)
       setError(null)
@@ -498,10 +398,8 @@ export function BarcodePrintingPage() {
     }
 
     try {
-      const payloads = queue.flatMap((line) => {
-        const payload = buildPayload(line, line.quantity)
-        return payload ? [payload] : []
-      })
+      validateQueue(queueRef.current)
+      const payloads = queueRef.current.map(line => buildPayload(line,line.quantity))
 
       saveSettings()
       printBarcodeBatch(payloads, {
@@ -509,9 +407,7 @@ export function BarcodePrintingPage() {
         showPrice: showPrice && priceField !== 'NONE',
         barcodeType,
         printStyle,
-        marginLeftMm,
-        marginTopMm,
-        scaleFactor,
+        ...parseBarcodeGeometry(marginLeftMm,marginTopMm,scaleFactor),
       })
       setError(null)
     } catch (err) {
@@ -532,16 +428,10 @@ export function BarcodePrintingPage() {
         }
       }
 
-      const sampleValue = 'CALIBRATE'
-      const sampleType: BarcodeType = isBarcodeTypeSupported(barcodeType)
-        ? barcodeType
-        : 'Code128'
-      const sampleError = validateBarcodeValue(sampleValue, sampleType)
-      const barcodeValue = sampleError ? '1105000' : sampleValue
-      const finalType: BarcodeType =
-        validateBarcodeValue(barcodeValue, sampleType) === null
-          ? sampleType
-          : 'Code128'
+      const barcodeValue = barcodeType === 'EAN13' ? '4006381333931' : 'CALIBRATE'
+      if (style.showBarcode && (!isBarcodeTypeSupported(barcodeType) || validateBarcodeValue(barcodeValue,barcodeType))) {
+        throw new Error(`Select a valid ${barcodeType} barcode to calibrate this format.`)
+      }
 
       printBarcodeLabels({
         businessName: session?.tenant.name ?? 'BluePOS',
@@ -553,12 +443,10 @@ export function BarcodePrintingPage() {
         currencyCode: session?.tenant.currency_code ?? '',
         copies: 1,
         labelSize,
-        showPrice,
-        barcodeType: finalType,
+        showPrice: showPrice && priceField !== 'NONE',
+        barcodeType,
         printStyle,
-        marginLeftMm,
-        marginTopMm,
-        scaleFactor,
+        ...parseBarcodeGeometry(marginLeftMm,marginTopMm,scaleFactor),
         showBusinessName: true,
         showProductNumber: true,
         showUnit: true,
@@ -581,7 +469,7 @@ export function BarcodePrintingPage() {
   return (
     <div className="bp-workspace-scroll">
       <div className="bp-workspace">
-        {error ? <div className="bp-error">{error}</div> : null}
+        {error ? <div className="bp-error" role="alert">{error}</div> : null}
 
         <aside className="bp-left">
           <section className="bp-panel bp-settings-panel">
@@ -589,12 +477,9 @@ export function BarcodePrintingPage() {
 
             <div className="bp-left-body">
               <div className="bp-settings-grid">
-                <label className="bp-field bp-span-2">
-                  <span>Barcode Print String: (Use | ColName | For Parse)</span>
-                  <input
-                    value={printString}
-                    onChange={(event) => setPrintString(event.target.value)}
-                  />
+                <label className="bp-field bp-span-2" title="Custom column-name template syntax is not supported by this browser label renderer. Use Field to Display and Price Field.">
+                  <span>Barcode Print String (custom templates unsupported)</span>
+                  <input value="Use Field to Display and Price Field" disabled aria-label="Barcode Print String (unsupported)" />
                 </label>
 
                 <label className="bp-field">
@@ -676,18 +561,20 @@ export function BarcodePrintingPage() {
                   <input
                     type="number"
                     step={0.5}
+                    min={-5} max={10} aria-label="Left margin (mm)"
                     value={marginLeftMm}
                     onChange={(event) =>
-                      setMarginLeftMm(Number(event.target.value))
+                      setMarginLeftMm(event.target.value)
                     }
                   />
                   <span>Top</span>
                   <input
                     type="number"
                     step={0.5}
+                    min={-5} max={10} aria-label="Top margin (mm)"
                     value={marginTopMm}
                     onChange={(event) =>
-                      setMarginTopMm(Number(event.target.value))
+                      setMarginTopMm(event.target.value)
                     }
                   />
                   <span>Scale Factor</span>
@@ -696,16 +583,17 @@ export function BarcodePrintingPage() {
                     step={0.05}
                     min={0.7}
                     max={1.3}
+                    aria-label="Scale Factor"
                     value={scaleFactor}
                     onChange={(event) =>
-                      setScaleFactor(Number(event.target.value))
+                      setScaleFactor(event.target.value)
                     }
                   />
                 </div>
                 <div className="bp-sample-row">
                   <span>Sample:</span>
                   <input
-                    value={previewBarcode?.barcode ?? '1105000'}
+                    value={previewBarcode?.barcode ?? ''}
                     readOnly
                   />
                 </div>
@@ -772,26 +660,16 @@ export function BarcodePrintingPage() {
               </div>
 
               <div className="bp-preview-paper">
-                {previewProduct ? (
-                  <div className="bp-preview-name">{previewDisplay}</div>
-                ) : null}
-                {previewValidation ? (
-                  <div className="bp-preview-invalid">{previewValidation}</div>
-                ) : previewSvg ? (
-                  <div
-                    className="bp-preview-svg"
-                    dangerouslySetInnerHTML={{ __html: previewSvg }}
-                  />
-                ) : (
-                  <div className="bp-preview-empty">Barcode Preview</div>
-                )}
-                <code>{previewBarcode?.barcode ?? '1105000'}</code>
-                {showPrice && priceField !== 'NONE' ? (
-                  <strong>
-                    {session?.tenant.currency_code ?? ''}{' '}
-                    {Number(previewPrice || 0).toFixed(2)}
-                  </strong>
-                ) : null}
+                <div className="bp-preview-geometry">{previewDimensions.labelWidthMm} × {previewDimensions.labelHeightMm} mm · {previewDimensions.columns} × {previewDimensions.rows} layout</div>
+                <div className="bp-preview-viewport" ref={previewViewport}>
+                  {preview.error ? <div className="bp-preview-invalid" role="alert">{preview.error}</div> : preview.label ? (
+                    <div className="bp-preview-frame" style={{width:widthPx*fit,height:heightPx*fit}}>
+                      <style>{preview.label.css}</style>
+                      <div className="bp-preview-label" style={{width:widthPx,height:heightPx,transform:`scale(${fit})`}}
+                        dangerouslySetInnerHTML={{__html:preview.label.html}} />
+                    </div>
+                  ) : <div className="bp-preview-empty">Select a product to preview its label.</div>}
+                </div>
               </div>
 
               <label className="bp-field bp-style-field">
@@ -835,7 +713,7 @@ export function BarcodePrintingPage() {
                 type="button"
                 className="bp-action-btn bp-action-save"
                 onClick={saveAndPreview}
-                disabled={!selectedLine || Boolean(previewValidation)}
+                disabled={!selectedLine || Boolean(preview.error)}
               >
                 <span>Save &amp; Preview</span>
                 <span className="bp-action-ico" aria-hidden>
@@ -914,6 +792,8 @@ export function BarcodePrintingPage() {
                 <span className="bp-label">From</span>
                 <input
                   className="bp-w-range"
+                  aria-label="Auto Fill From"
+                  inputMode={rangeMode==='product_number'?'numeric':'text'}
                   value={rangeFrom}
                   placeholder={
                     rangeMode === 'sku' ? 'A0001' : '000001'
@@ -924,6 +804,8 @@ export function BarcodePrintingPage() {
                 <span className="bp-label">To</span>
                 <input
                   className="bp-w-range"
+                  aria-label="Auto Fill To"
+                  inputMode={rangeMode==='product_number'?'numeric':'text'}
                   value={rangeTo}
                   placeholder={
                     rangeMode === 'sku' ? 'Z9999' : '999999'
@@ -937,6 +819,7 @@ export function BarcodePrintingPage() {
                   type="number"
                   min={1}
                   max={999}
+                  aria-label="MF (Label quantity)"
                   value={multiplier}
                   onChange={(event) => setMultiplier(event.target.value)}
                 />
@@ -1051,9 +934,11 @@ export function BarcodePrintingPage() {
                           className="bp-empty-add"
                           disabled={products.length === 0}
                           onClick={() => {
-                            const first = products.find(
-                              (product) => activeBarcodes(product).length > 0,
-                            )
+                            if (productsQuery.isFetching || productsQuery.isError) {
+                              setError('Wait for the matching product list to finish loading successfully before adding labels.')
+                              return
+                            }
+                            const first = products[0]
                             if (first) addProduct(first, 1)
                           }}
                         >
@@ -1110,12 +995,13 @@ export function BarcodePrintingPage() {
                               type="number"
                               min={1}
                               max={999}
+                              aria-label={`Label quantity for ${line.product.name}`}
                               value={line.quantity}
                               onClick={(event) => event.stopPropagation()}
                               onChange={(event) =>
                                 updateQuantity(
                                   line.id,
-                                  Number(event.target.value),
+                                  event.target.value,
                                 )
                               }
                             />
@@ -1139,7 +1025,7 @@ export function BarcodePrintingPage() {
 
             <footer className="bp-grid-footer">
               <span>
-                Record {queue.length ? 1 : 0} of {queue.length}
+                Record {selectedLine ? queue.findIndex(row => row.id === selectedLine.id)+1 : 0} of {queue.length} · Labels: {queueTotal(queue)}
               </span>
               <button
                 type="button"

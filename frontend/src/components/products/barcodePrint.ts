@@ -1,3 +1,5 @@
+import { parseBarcodeGeometry, formatBarcodePrice } from './barcodeLabelGeometry'
+import { validateLabelCounts } from './barcodeQueue'
 import {
   getBarcodeStylePreset,
   migrateLegacyPrintStyle,
@@ -155,9 +157,7 @@ export function loadBarcodePrintSettings(): Required<BarcodePrintSettings> {
           ? parsed.marginTopMm
           : fallback.marginTopMm,
       scaleFactor:
-        typeof parsed.scaleFactor === 'number' &&
-        parsed.scaleFactor >= 0.7 &&
-        parsed.scaleFactor <= 1.3
+        typeof parsed.scaleFactor === 'number'
           ? parsed.scaleFactor
           : fallback.scaleFactor,
       showBusinessName:
@@ -196,11 +196,6 @@ export function saveBarcodePrintSettings(settings: BarcodePrintSettings) {
   }
 }
 
-function money(value?: string): string {
-  const amount = Number(value ?? 0)
-  return Number.isFinite(amount) ? amount.toFixed(2) : '0.00'
-}
-
 function resolveStyle(
   printStyle: BarcodePrintStyle | undefined,
 ): BarcodeStylePreset {
@@ -218,9 +213,9 @@ function buildLabelHtml(
 ): string {
   const merged = { ...settings, ...payload }
   const barcodeType = migrateLegacyBarcodeType(merged.barcodeType)
-  const validationError = validateBarcodeValue(payload.barcode, barcodeType)
-  if (validationError) {
-    throw new Error(`${payload.productName}: ${validationError}`)
+  if (style.showBarcode) {
+    const validationError = validateBarcodeValue(payload.barcode, barcodeType)
+    if (validationError) throw new Error(`${payload.productName}: ${validationError}`)
   }
 
   const svg = style.showBarcode
@@ -230,7 +225,7 @@ function buildLabelHtml(
   const safeBusiness = escapeHtml(payload.businessName)
   const safeProduct = escapeHtml(payload.productName)
   const safeNumber = escapeHtml(payload.productNumber)
-  const safeBarcode = escapeHtml(payload.barcode)
+  const safeBarcode = escapeHtml(payload.barcode.trim())
   const safeUnit = escapeHtml(payload.unitCode ?? '')
   const currency = escapeHtml(payload.currencyCode ?? '')
 
@@ -253,7 +248,7 @@ function buildLabelHtml(
       : ''
   const priceLine =
     merged.showPrice && payload.price
-      ? `<div class="price${style.priceEmphasis ? ' is-emphasis' : ''}">${currency ? `${currency} ` : ''}${money(payload.price)}</div>`
+      ? `<div class="price${style.priceEmphasis ? ' is-emphasis' : ''}">${currency ? `${currency} ` : ''}${formatBarcodePrice(payload.price)}</div>`
       : ''
 
   return `
@@ -270,6 +265,108 @@ function buildLabelHtml(
   `
 }
 
+/** Identical markup and mm typography for the selected label preview and the actual print document. */
+function labelCss(style: BarcodeStylePreset, geometry: ReturnType<typeof parseBarcodeGeometry>, prefix = ''): string {
+  return `
+    ${prefix}.label {
+      width: ${style.labelWidthMm}mm;
+      height: ${style.labelHeightMm}mm;
+      overflow: hidden;
+      background: #fff;
+      color: #000;
+      font-family: Arial, Helvetica, sans-serif;
+      text-align: left;
+      letter-spacing: normal;
+      font-weight: normal;
+      line-height: normal;
+      box-sizing: border-box;
+    }
+    ${prefix}.label *, ${prefix}.label *::before, ${prefix}.label *::after { box-sizing: border-box; }
+    ${prefix}.label.is-empty {
+      visibility: hidden;
+    }
+    ${prefix}.label-inner {
+      width: ${100 / geometry.scaleFactor}%;
+      height: ${100 / geometry.scaleFactor}%;
+      padding: 1.1mm 1.4mm .9mm;
+      transform-origin: top left;
+      transform: translate(${geometry.marginLeftMm}mm, ${geometry.marginTopMm}mm) scale(${geometry.scaleFactor});
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+    }
+    ${prefix}.business {
+      text-align: center;
+      font-size: 2.5mm;
+      line-height: 1.05;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    ${prefix}.product {
+      margin-top: .45mm;
+      text-align: center;
+      font-size: 2.75mm;
+      line-height: 1.08;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    ${prefix}.meta {
+      margin-top: .35mm;
+      display: flex;
+      justify-content: space-between;
+      gap: 2mm;
+      font-size: 1.8mm;
+      line-height: 1;
+    }
+    ${prefix}.barcode {
+      margin-top: .55mm;
+      height: ${style.labelHeightMm <= 25 ? 9.1 : style.labelHeightMm <= 30 ? 11.5 : 17}mm;
+      width: 100%;
+      overflow: hidden;
+    }
+    ${prefix}.barcode svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      shape-rendering: crispEdges;
+    }
+    ${prefix}.barcode-text {
+      margin-top: .3mm;
+      text-align: center;
+      font-size: 2.05mm;
+      line-height: 1;
+      font-family: "Courier New", monospace;
+      letter-spacing: .1mm;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    ${prefix}.price {
+      margin-top: .5mm;
+      text-align: center;
+      font-size: ${style.labelHeightMm <= 25 ? 2.55 : 3.1}mm;
+      line-height: 1;
+      font-weight: 800;
+    }
+    ${prefix}.price.is-emphasis {
+      margin-top: .7mm;
+      font-size: ${style.labelHeightMm <= 25 ? 3.25 : 4.1}mm;
+      font-weight: 900;
+    }
+  `
+}
+
+export function buildBarcodeLabelPreview(payload: BarcodeLabelPayload) {
+  const normalized = { ...loadBarcodePrintSettings(), ...payload }
+  const style = resolveStyle(normalized.printStyle)
+  const geometry = parseBarcodeGeometry(normalized.marginLeftMm, normalized.marginTopMm, normalized.scaleFactor)
+  return {html:buildLabelHtml(payload,normalized,style),css:labelCss(style,geometry,'.bp-preview-label '),style}
+}
+
 function printDocument(
   payloads: BarcodeLabelPayload[],
   settings: BarcodePrintSettings,
@@ -279,32 +376,16 @@ function printDocument(
     ...settings,
   }
   const style = resolveStyle(normalized.printStyle)
-  const left = Math.max(-5, Math.min(10, normalized.marginLeftMm))
-  const top = Math.max(-5, Math.min(10, normalized.marginTopMm))
-  const scale = Math.max(0.7, Math.min(1.3, normalized.scaleFactor))
+  const geometry = parseBarcodeGeometry(normalized.marginLeftMm, normalized.marginTopMm, normalized.scaleFactor)
+  validateLabelCounts(payloads.map(payload => ({productKey:payload.productNumber,productName:payload.productName,quantity:payload.copies})))
+  if (!payloads.length) throw new Error('There are no barcode labels to print.')
 
-  // The queue accepts up to 999 copies per barcode. Reject excessive
-  // combined jobs explicitly instead of silently truncating to 100 copies.
-  const quantities = payloads.map((payload) => {
-    if (!Number.isSafeInteger(payload.copies) || payload.copies < 1 || payload.copies > 999) {
-      throw new Error('Each barcode row must have between 1 and 999 label copies.')
-    }
-    return payload.copies
+  // Validate/render each barcode row once before opening a print window.
+  // Reuse its exact HTML for requested copies; never render 5,000 duplicate SVGs.
+  const expanded = payloads.flatMap(payload => {
+    const html = buildLabelHtml(payload, normalized, style)
+    return Array.from({length:payload.copies},()=>html)
   })
-  const requestedLabels = quantities.reduce((total, copies) => total + copies, 0)
-  if (requestedLabels > 5000) {
-    throw new Error('A print job can contain at most 5,000 labels. Print smaller batches.')
-  }
-
-  const expanded = payloads.flatMap((payload, index) =>
-    Array.from({ length: quantities[index] }, () =>
-      buildLabelHtml(payload, normalized, style),
-    ),
-  )
-
-  if (expanded.length === 0) {
-    throw new Error('There are no barcode labels to print.')
-  }
 
   const perPage = Math.max(1, style.columns * Math.max(1, style.rows))
   const pages: string[] = []
@@ -321,6 +402,11 @@ function printDocument(
     style.pageHeightMm ??
     style.labelHeightMm * Math.max(1, style.rows) +
       style.gapMm * Math.max(0, style.rows - 1)
+
+  const padding = style.pageWidthMm ? 4 : 0
+  const contentWidth = style.labelWidthMm * style.columns + style.gapMm * (style.columns - 1)
+  const contentHeight = style.labelHeightMm * style.rows + style.gapMm * (style.rows - 1)
+  if (contentWidth + 2 * padding > pageWidth || contentHeight + 2 * padding > pageHeight) throw new Error('The configured barcode layout does not fit its paper size.')
 
   const printWindow = window.open(
     '',
@@ -360,94 +446,14 @@ function printDocument(
       gap: ${style.gapMm}mm;
       page-break-after: always;
       break-after: page;
-      padding: ${style.pageWidthMm ? 4 : 0}mm;
+      padding: ${padding}mm;
       overflow: hidden;
     }
     .page:last-child {
       page-break-after: auto;
       break-after: auto;
     }
-    .label {
-      width: ${style.labelWidthMm}mm;
-      height: ${style.labelHeightMm}mm;
-      overflow: hidden;
-      background: #fff;
-    }
-    .label.is-empty {
-      visibility: hidden;
-    }
-    .label-inner {
-      width: ${100 / scale}%;
-      height: ${100 / scale}%;
-      padding: 1.1mm 1.4mm .9mm;
-      transform-origin: top left;
-      transform: translate(${left}mm, ${top}mm) scale(${scale});
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      align-items: stretch;
-    }
-    .business {
-      text-align: center;
-      font-size: 2.5mm;
-      line-height: 1.05;
-      font-weight: 700;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .product {
-      margin-top: .45mm;
-      text-align: center;
-      font-size: 2.75mm;
-      line-height: 1.08;
-      font-weight: 700;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .meta {
-      margin-top: .35mm;
-      display: flex;
-      justify-content: space-between;
-      gap: 2mm;
-      font-size: 1.8mm;
-      line-height: 1;
-    }
-    .barcode {
-      margin-top: .55mm;
-      height: ${style.labelHeightMm <= 25 ? 9.1 : style.labelHeightMm <= 30 ? 11.5 : 17}mm;
-      width: 100%;
-      overflow: hidden;
-    }
-    .barcode svg {
-      display: block;
-      width: 100%;
-      height: 100%;
-      shape-rendering: crispEdges;
-    }
-    .barcode-text {
-      margin-top: .3mm;
-      text-align: center;
-      font-size: 2.05mm;
-      line-height: 1;
-      font-family: "Courier New", monospace;
-      letter-spacing: .1mm;
-      white-space: nowrap;
-      overflow: hidden;
-    }
-    .price {
-      margin-top: .5mm;
-      text-align: center;
-      font-size: ${style.labelHeightMm <= 25 ? 2.55 : 3.1}mm;
-      line-height: 1;
-      font-weight: 800;
-    }
-    .price.is-emphasis {
-      margin-top: .7mm;
-      font-size: ${style.labelHeightMm <= 25 ? 3.25 : 4.1}mm;
-      font-weight: 900;
-    }
+    ${labelCss(style, geometry)}
     @media screen {
       body { padding: 12px; background: #ddd; }
       .page {

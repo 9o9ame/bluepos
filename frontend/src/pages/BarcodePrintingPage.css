@@ -1457,3 +1457,26 @@ html[data-animations='off'] .bp-workspace * {
   color: var(--ui-danger) !important;
   border-radius: var(--control-radius) !important;
 }
+
+/* Keep the frozen workspace panel geometry. Inside it, show the exact label
+   markup and mm dimensions used by the printer, scaled only to fit this viewport. */
+.bp-preview-geometry { flex: 0 0 auto; font-size: 10px; font-weight: 600; color: var(--ui-text-muted); }
+.bp-preview-viewport { flex: 1 1 0; min-height: 0; min-width: 0; width: 100%; display: grid; place-items: center; overflow: hidden; }
+.bp-preview-frame { position: relative; flex: 0 0 auto; max-width: 100%; max-height: 100%; }
+.bp-preview-label { position: absolute; left: 0; top: 0; transform-origin: top left; background: white; color: black; }
+.bp-preview-paper .bp-preview-label { color: #000 !important; background: #fff !important; }
+.bp-preview-paper .bp-preview-label .label { outline: 1px solid #aaa; }
+.bp-preview-viewport .bp-preview-empty { min-height: 0; }
+
+/* Printed label typography is deliberately Arial/Courier, even when the
+   authenticated user's application-wide font or dark theme is different. */
+html[data-font] #root .app-shell .bp-preview-label .label,
+html[data-font] #root .app-shell .bp-preview-label .label * {
+  font-family: Arial, Helvetica, sans-serif !important;
+  letter-spacing: normal;
+  color: #000 !important;
+}
+html[data-font] #root .app-shell .bp-preview-label .label .barcode-text {
+  font-family: "Courier New", monospace !important;
+  letter-spacing: .1mm;
+}
