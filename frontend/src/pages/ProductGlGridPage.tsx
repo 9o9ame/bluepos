@@ -1,3 +1,4 @@
+import { reportColumnClass, type ReportColumnRole } from '../features/reports/reportColumnRole'
 import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -25,6 +26,7 @@ type GridResult = {
     totals: { opening: string; debit: string; credit: string; closing: string }
   }
 }
+const columnRoles: ReportColumnRole[] = ['text','amount','amount','amount','amount']
 const columns = ['Product / Item', 'Opening', 'Debit Qty', 'Credit Qty', 'Closing']
 const today = () => {
   const now = new Date()
@@ -117,8 +119,8 @@ export function ProductGlGridPage() {
         <p>{report.meta.warehouse.name} · {report.meta.from_date} to {report.meta.to_date}</p>
         <p>{report.meta.total} products · Page {report.meta.current_page} / {report.meta.last_page}</p>
       </header>
-      <table><thead><tr>{columns.map(x=><th key={x}>{x}</th>)}</tr></thead>
-      <tbody>{report.data.map(row=><tr key={row.product.ulid}>{cells(row).map((value,i)=><td key={i}>{value}</td>)}</tr>)}
+      <table><thead><tr>{columns.map((x,i)=><th key={x} className={reportColumnClass(columnRoles[i])}>{x}</th>)}</tr></thead>
+      <tbody>{report.data.map(row=><tr key={row.product.ulid}>{cells(row).map((value,i)=><td key={i} className={reportColumnClass(columnRoles[i])}>{value}</td>)}</tr>)}
         {report.data.length===0 && <tr><td colSpan={5}>No movements in selected scope.</td></tr>}
       </tbody>
       </table>

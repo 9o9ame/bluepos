@@ -134,12 +134,12 @@ function DailyBusinessActivityPageContent() {
           <div className="dba-account-meta"><strong>Name: {section.account.name}</strong>
             <span>Address: {section.account.address || '—'}</span>
             <span>Area: {section.account.area || '(NONE)'}</span></div>
-          <table><thead><tr><th>#</th><th>Date</th><th>Trans#</th><th>DOC</th><th>Narration</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead>
+          <table><thead><tr><th className="dba-amount">#</th><th className="dba-key">Date</th><th className="dba-key">Trans#</th><th className="dba-key">DOC</th><th className="dba-text">Narration</th><th className="dba-amount">Debit</th><th className="dba-amount">Credit</th><th className="dba-amount">Balance</th></tr></thead>
             <tbody>
               <tr><td colSpan={7} className="dba-caption">Opening Balance:</td><td className="dba-amount">{balance(section.opening, creditNormal)}</td></tr>
               {section.rows.map((row, i) => <tr key={row.line_ulid}>
-                <td>{i + 1}</td><td>{row.date}</td><td>{row.trans_no}</td><td>{row.doc}</td>
-                <td>{row.narration}</td><td className="dba-amount">{money(row.debit)}</td>
+                <td className="dba-amount">{i + 1}</td><td className="dba-key">{row.date}</td><td className="dba-key">{row.trans_no}</td><td className="dba-key">{row.doc}</td>
+                <td className="dba-text">{row.narration}</td><td className="dba-amount">{money(row.debit)}</td>
                 <td className="dba-amount">{money(row.credit)}</td>
                 <td className="dba-amount">{balance(row.balance, creditNormal)}</td>
               </tr>)}

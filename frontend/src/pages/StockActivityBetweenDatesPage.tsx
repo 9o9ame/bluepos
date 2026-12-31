@@ -1,3 +1,4 @@
+import { reportColumnClass, type ReportColumnRole } from '../features/reports/reportColumnRole'
 import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -61,6 +62,8 @@ type Report = {
     definition: string; cost_basis: string; sales_value_basis?: string
   }
 }
+const documentRoles: ReportColumnRole[] = ['key','key','key','key','text','amount','amount','amount','amount']
+const summaryRoles = (index: number): ReportColumnRole => index < 2 ? 'text' : 'amount'
 const documentColumns = ['Date','Reference Type','Document ULID','Movement Type',
   'Product','Signed Qty','Movement Cost','Net Purchase Line Impact','Net Sales Impact']
 const documentCells = (row: DocumentRow) => [
@@ -190,31 +193,31 @@ export function StockActivityBetweenDatesPage() {
         <p>{report.meta.total} {mode === 'document_cost' ? 'movement rows' : 'products'} · Page {report.meta.current_page} of {report.meta.last_page}</p>
       </header>
       {mode === 'document_cost' && documentReport && <table>
-        <thead><tr>{documentColumns.map(title=><th key={title}>{title}</th>)}</tr></thead>
+        <thead><tr>{documentColumns.map((title,i)=><th key={title} className={reportColumnClass(documentRoles[i])}>{title}</th>)}</tr></thead>
         <tbody>{documentReport.data.map(row=><tr key={row.movement_ulid}>
-          {documentCells(row).map((value,i)=><td key={i}>{value}</td>)}
+          {documentCells(row).map((value,i)=><td key={i} className={reportColumnClass(documentRoles[i])}>{value}</td>)}
         </tr>)}
           {documentReport.data.length===0&&<tr><td colSpan={documentColumns.length}>No posted movements.</td></tr>}
         </tbody>
       </table>}
       {mode !== 'document_cost' && summary && <table>
-        <thead><tr>{titlesByMode[mode].map(title=><th key={title}>{title}</th>)}</tr></thead>
+        <thead><tr>{titlesByMode[mode].map((title,i)=><th key={title} className={reportColumnClass(summaryRoles(i))}>{title}</th>)}</tr></thead>
         <tbody>{summary.data.map(row=><tr key={row.product.ulid}>
-          {cells(row,mode).map((value,i)=><td key={i}>{value}</td>)}
+          {cells(row,mode).map((value,i)=><td key={i} className={reportColumnClass(summaryRoles(i))}>{value}</td>)}
         </tr>)}
           {summary.data.length===0&&<tr><td colSpan={titlesByMode[mode].length}>No posted movements.</td></tr>}
         </tbody>
-        {mode==='sales_stock' && <tfoot><tr>{salesStockTotalCells(summary.meta.totals).map((value,i)=><td key={i}>{value}</td>)}</tr></tfoot>}
+        {mode==='sales_stock' && <tfoot><tr>{salesStockTotalCells(summary.meta.totals).map((value,i)=><td key={i} className={reportColumnClass(summaryRoles(i))}>{value}</td>)}</tr></tfoot>}
       </table>}
       {mode === 'quantity' && summary && <>
         <h2>Category Summary — All Matching Products</h2>
         <table>
-          <thead><tr><th>Category</th><th>Products</th>{fields.map(field=>
-            <th key={field}>{field.replace(/_/g, ' ')}</th>)}</tr></thead>
+          <thead><tr><th className="dba-text">Category</th><th className="dba-amount">Products</th>{fields.map(field=>
+            <th className="dba-amount" key={field}>{field.replace(/_/g, ' ')}</th>)}</tr></thead>
           <tbody>{summary.meta.category_totals.map(category=>
             <tr key={category.category_ulid ?? 'unassigned'}>
-              <td>{category.category}</td><td>{category.products}</td>
-              {fields.map(field=><td key={field}>{category[field]}</td>)}
+              <td className="dba-text">{category.category}</td><td className="dba-amount">{category.products}</td>
+              {fields.map(field=><td className="dba-amount" key={field}>{category[field]}</td>)}
             </tr>)}</tbody>
         </table>
       </>}

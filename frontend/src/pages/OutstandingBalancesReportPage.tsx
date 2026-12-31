@@ -1,3 +1,4 @@
+import { reportColumnClass, type ReportColumnRole } from '../features/reports/reportColumnRole'
 import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -35,6 +36,15 @@ type BalanceReport = {
 const isoToday=()=>{
   const date=new Date()
   return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,10)
+}
+const balanceRole = (key: keyof BalanceRow): ReportColumnRole => {
+  switch (key) {
+    case 'code': case 'ntn': case 'license_number': case 'license_expires_on':
+    case 'phone': case 'mobile': case 'last_sale_date': case 'last_receipt_date': return 'key'
+    case 'balance': case 'received_amount': case 'days_since_receipt': case 'current_due':
+    case 'future_due': case 'undated_due': case 'unallocated_balance': return 'amount'
+    default: return 'text'
+  }
 }
 const fields: Record<Mode, {key:keyof BalanceRow;label:string}[]> = {
   address:[
@@ -131,17 +141,17 @@ export function OutstandingBalancesReportPage(){
       <header><h1>OUTSTANDING BALANCES</h1><p>{partyType==='customer'?'Customers':'Vendors'} · {asOf}</p>
         <p>{report.meta.total} accounts · Page {report.meta.current_page} of {report.meta.last_page}</p>
       </header>
-      <table><thead><tr>{columns.map(column=><th key={column.key}>{column.label}</th>)}</tr></thead>
-        <tbody>{report.data.map(row=><tr key={row.account_ulid}>{values(row).map((value,index)=><td key={index}>{value}</td>)}</tr>)}
+      <table><thead><tr>{columns.map(column=><th key={column.key} className={reportColumnClass(balanceRole(column.key))}>{column.label}</th>)}</tr></thead>
+        <tbody>{report.data.map(row=><tr key={row.account_ulid}>{values(row).map((value,index)=><td key={index} className={reportColumnClass(balanceRole(columns[index].key))}>{value}</td>)}</tr>)}
           {report.data.length===0&&<tr><td colSpan={columns.length}>No linked accounts match.</td></tr>}
         </tbody>
       </table>
       {mode==='current_future' && report.data.some(row=>row.open_invoices?.length) && <>
         <h2>Open Invoice Detail (displayed parties)</h2>
-        <table><thead><tr><th>Party</th><th>Invoice</th><th>Invoice Date</th><th>Due Date</th><th>Outstanding</th></tr></thead>
+        <table><thead><tr><th className="dba-text">Party</th><th className="dba-key">Invoice</th><th className="dba-key">Invoice Date</th><th className="dba-key">Due Date</th><th className="dba-amount">Outstanding</th></tr></thead>
           <tbody>{report.data.flatMap(row=>(row.open_invoices??[]).map(invoice=><tr key={row.account_ulid+invoice.invoice_ulid}>
-            <td>{row.name}</td><td>{invoice.document_number}</td><td>{invoice.invoice_date??'—'}</td>
-            <td>{invoice.due_date??'Unknown'}</td><td>{invoice.outstanding}</td>
+            <td className="dba-text">{row.name}</td><td className="dba-key">{invoice.document_number}</td><td className="dba-key">{invoice.invoice_date??'—'}</td>
+            <td className="dba-key">{invoice.due_date??'Unknown'}</td><td className="dba-amount">{invoice.outstanding}</td>
           </tr>))}</tbody>
         </table>
       </>}

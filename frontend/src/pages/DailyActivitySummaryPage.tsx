@@ -161,11 +161,11 @@ function DailyActivitySummaryPageContent() {
         <p>From {query.data.from} to {query.data.to}</p></header>
       <h2>Sale / Purchase Detail for the Date</h2>
       <table>
-        <thead><tr><th>Date</th><th>Type</th><th>Document</th><th>Party</th><th>Amount</th></tr></thead>
+        <thead><tr><th className="dba-key">Date</th><th className="dba-key">Type</th><th className="dba-key">Document</th><th className="dba-text">Party</th><th className="dba-amount">Amount</th></tr></thead>
         <tbody>
           {query.data.documents.map(row => <tr key={row.type + row.ulid}>
-            <td>{row.date}</td><td>{labels[row.type]}</td><td>{row.document_number}</td>
-            <td>{row.party || '—'}
+            <td className="dba-key">{row.date}</td><td className="dba-key">{labels[row.type]}</td><td className="dba-key">{row.document_number}</td>
+            <td className="dba-text">{row.party || '—'}
               {row.lines.length > 0 && <div className="dba-account-meta">
                 {row.lines.map((item, index) => <div key={item.ulid || index}>
                   {item.product.product_number} — {item.product.name}:
@@ -179,17 +179,17 @@ function DailyActivitySummaryPageContent() {
         </tbody>
       </table>
       <h2>Document Totals</h2>
-      <table><thead><tr><th>Sales</th><th>Purchases</th><th>Sale Returns</th><th>Purchase Returns</th></tr></thead>
+      <table><thead><tr><th className="dba-amount">Sales</th><th className="dba-amount">Purchases</th><th className="dba-amount">Sale Returns</th><th className="dba-amount">Purchase Returns</th></tr></thead>
         <tbody><tr>{(['sale', 'purchase', 'sale_return', 'purchase_return'] as const).map(type =>
           <td className="dba-amount" key={type}>{format(query.data!.totals[type])}</td>)}</tr></tbody>
       </table>
       <h2>Stock Sheet — Period Movement</h2>
       <table>
-        <thead><tr><th>Product</th><th>Opening</th><th>Movement type / Quantity</th><th>Net quantity change</th><th>Closing</th></tr></thead>
+        <thead><tr><th className="dba-text">Product</th><th className="dba-amount">Opening</th><th className="dba-text">Movement type / Quantity</th><th className="dba-amount">Net quantity change</th><th className="dba-amount">Closing</th></tr></thead>
         <tbody>{query.data.stock.map(row => <tr key={row.product.ulid}>
-          <td>{row.product.product_number} — {row.product.name}</td>
+          <td className="dba-text">{row.product.product_number} — {row.product.name}</td>
           <td className="dba-amount">{format(row.opening_quantity)}</td>
-          <td>{Object.entries(row.movements).map(([type, qty]) =>
+          <td className="dba-text">{Object.entries(row.movements).map(([type, qty]) =>
             <div key={type}>{type.replace(/_/g, ' ')}: {format(qty)}</div>)}</td>
           <td className="dba-amount">{format(row.quantity_change)}</td>
           <td className="dba-amount">{format(row.closing_quantity)}</td>

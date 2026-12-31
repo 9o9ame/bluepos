@@ -49,7 +49,7 @@
 .daily-report-sheet .dba-account-meta > div {padding:2px 0;}
 @media(max-width:700px) {
   .daily-report-sheet {width:100%;padding:10px;}
-  .daily-report-sheet > table {min-width:660px;}
+  /* Screen column minimums are semantic, not a fixed whole-table width. */
 }
 @media print {
   .daily-report-sheet {overflow:visible!important;width:100%!important;font-size:9px;}

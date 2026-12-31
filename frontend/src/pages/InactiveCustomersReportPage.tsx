@@ -1,3 +1,4 @@
+import { reportColumnClass, type ReportColumnRole } from '../features/reports/reportColumnRole'
 import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -22,6 +23,7 @@ type Result={data:CustomerRow[];meta:{
   branch_ulid:string;current_page:number;last_page:number;total:number;definition:string
 }}
 const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+const columnRoles: ReportColumnRole[] = ['key','text','text','text','key','key','amount']
 const columns=['Code','Customer','Area','Address','Phone','Last Sale','Inactive Days']
 const fields=(r:CustomerRow)=>[r.code??'',r.name,r.area??'',r.address??'',r.phone??r.mobile??'',
   r.last_sale_date??'Never recorded',r.days_inactive===null?'—':String(r.days_inactive)]
@@ -107,8 +109,8 @@ export function InactiveCustomersReportPage(){
         <p>As of {report.meta.as_of} · Inactive {report.meta.min_days} to {report.meta.max_days} days</p>
         <p>{report.meta.total} customers · Page {report.meta.current_page} of {report.meta.last_page}</p>
       </header>
-      <table><thead><tr>{columns.map(x=><th key={x}>{x}</th>)}</tr></thead>
-        <tbody>{report.data.map(row=><tr key={row.ulid}>{fields(row).map((cell,i)=><td key={i}>{cell}</td>)}</tr>)}
+      <table><thead><tr>{columns.map((x,i)=><th key={x} className={reportColumnClass(columnRoles[i])}>{x}</th>)}</tr></thead>
+        <tbody>{report.data.map(row=><tr key={row.ulid}>{fields(row).map((cell,i)=><td key={i} className={reportColumnClass(columnRoles[i])}>{cell}</td>)}</tr>)}
           {report.data.length===0&&<tr><td colSpan={columns.length}>No customers matched.</td></tr>}</tbody>
       </table>
       <p>{report.meta.definition} Export contains current page only.</p>

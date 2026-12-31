@@ -1,3 +1,4 @@
+import { reportColumnClass, type ReportColumnRole } from '../features/reports/reportColumnRole'
 import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -27,6 +28,11 @@ const formats: Record<Format,{label:string; columns:string[]}> = {
     label:'Price List + Stock Position — Below Reorder',
     columns:['Code','Product','Category','In Stock (Base Units)','Reorder','Vs Reorder','Conversion Factor','Retail Rate'],
   },
+}
+const columnRoles: Record<Format, ReportColumnRole[]> = {
+  prices:['key','text','text','text','amount','amount','amount'],
+  reorder:['key','text','text','amount','amount','amount','amount'],
+  reorder_conversion:['key','text','text','amount','amount','amount','amount','amount'],
 }
 const columnCells:Record<Format,(r:ProductStockStatusRow)=>string[]> = {
   prices:row=>[row.product.sku??row.product.product_number,row.product.name,row.product.category?.name??'',
@@ -108,15 +114,15 @@ export function PriceListReportPage(){
         <p>Current warehouse: {report.meta.warehouse.name}</p>
         <p>{report.meta.total} products · Page {report.meta.current_page} / {report.meta.last_page}</p>
       </header>
-      <table><thead><tr>{columnSet.columns.map(h=><th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{report.data.map(row=><tr key={row.product.ulid}>{values(row).map((value,i)=><td key={i}>{value}</td>)}</tr>)}
+      <table><thead><tr>{columnSet.columns.map((h,i)=><th key={h} className={reportColumnClass(columnRoles[mode][i])}>{h}</th>)}</tr></thead>
+        <tbody>{report.data.map(row=><tr key={row.product.ulid}>{values(row).map((value,i)=><td key={i} className={reportColumnClass(columnRoles[mode][i])}>{value}</td>)}</tr>)}
           {report.data.length===0&&<tr><td colSpan={columnSet.columns.length}>No products match.</td></tr>}</tbody>
       </table>
       <h2>Category Subtotals — All Matching Products</h2>
-      <table><thead><tr><th>Category</th><th>Products</th><th>In Stock</th><th>Stock Value</th></tr></thead>
+      <table><thead><tr><th className="dba-text">Category</th><th className="dba-amount">Products</th><th className="dba-amount">In Stock</th><th className="dba-amount">Stock Value</th></tr></thead>
         <tbody>{report.meta.category_totals.map(category=><tr key={category.category_ulid??'unassigned'}>
-          <td>{category.category_name}</td><td>{category.products}</td><td>{category.quantity}</td>
-          <td>{category.stock_value??'Restricted'}</td>
+          <td className="dba-text">{category.category_name}</td><td className="dba-amount">{category.products}</td><td className="dba-amount">{category.quantity}</td>
+          <td className="dba-amount">{category.stock_value??'Restricted'}</td>
         </tr>)}</tbody></table>
       <p>Base-unit stock totals: {report.meta.totals.quantity}. Purchase rate requires cost permission; no historical stock values are inferred.</p>
       <p>Conversion factors are displayed without assuming an unverified carton-unit mapping. Export contains the current page only.</p>

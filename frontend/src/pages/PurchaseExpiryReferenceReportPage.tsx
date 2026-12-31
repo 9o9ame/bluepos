@@ -1,3 +1,4 @@
+import { reportColumnClass, type ReportColumnRole } from '../features/reports/reportColumnRole'
 import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -38,6 +39,7 @@ type ExpiryPurchaseResult = {
     limitation: string
   }
 }
+const columnRoles: ReportColumnRole[] = ['key','key','key','key','text','amount','amount','amount']
 const headings = ['Expiry Date','Batch #','Purchase #','Product #','Product','Purchased Base Qty','Remaining Stock','Days to Expiry']
 const cells = (row: ExpiryPurchaseRow) => [
   row.expiry_date, row.batch_number ?? '—', row.purchase_number,
@@ -133,9 +135,9 @@ export function PurchaseExpiryReferenceReportPage() {
         <p>{result.meta.warehouse.name} · Reference {result.meta.report_date} · Next {result.meta.horizon_days} days</p>
         <p>{result.meta.total} purchase lines · Page {result.meta.current_page} of {result.meta.last_page}</p>
       </header>
-      <table><thead><tr>{headings.map(h=><th key={h}>{h}</th>)}</tr></thead>
+      <table><thead><tr>{headings.map((h,i)=><th key={h} className={reportColumnClass(columnRoles[i])}>{h}</th>)}</tr></thead>
         <tbody>{result.data.map((row,index)=><tr key={row.purchase_line_ulid??row.purchase_ulid+':'+index}>
-          {cells(row).map((cell,i)=><td key={i}>{cell}</td>)}
+          {cells(row).map((cell,i)=><td key={i} className={reportColumnClass(columnRoles[i])}>{cell}</td>)}
         </tr>)}
           {result.data.length===0&&<tr><td colSpan={headings.length}>No purchase expiry references matched.</td></tr>}
         </tbody>

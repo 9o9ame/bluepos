@@ -1,3 +1,4 @@
+import { reportColumnClass, type ReportColumnRole } from '../features/reports/reportColumnRole'
 import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -44,6 +45,8 @@ const titleFor: Record<Kind, string> = {
   groups: 'BUSINESS BY GROUPS',
   profit: 'DAILY PROFIT LOSS SUMMARY BY PRODUCT',
 }
+const productRole = (kind: Kind, index: number): ReportColumnRole =>
+  index === 0 || (kind === 'stock' && index === 2) ? 'text' : 'amount'
 const localDate = () => {
   const d = new Date()
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
@@ -219,10 +222,10 @@ export function ProductDailyReportPage({ kind }: { kind: Kind }) {
       <header><h1>{kind === 'profit' && params.get('period') === 'month'
         ? 'MONTHLY PROFIT LOSS SUMMARY BY PRODUCT' : titleFor[kind]}</h1><p>From {report.from} to {report.to}</p></header>
       <table>
-        <thead><tr>{columns.map(column => <th key={column}>{column}</th>)}</tr></thead>
+        <thead><tr>{columns.map((column,i) => <th key={column} className={reportColumnClass(productRole(kind,i))}>{column}</th>)}</tr></thead>
         <tbody>
           {tableRows().map((row, i) => <tr key={i}>{row.map((value, j) =>
-            <td key={j} className={j > 0 ? 'dba-amount' : undefined}>{display(value)}</td>)}</tr>)}
+            <td key={j} className={reportColumnClass(productRole(kind,j))}>{display(value)}</td>)}</tr>)}
           {report.rows.length === 0 && <tr><td colSpan={columns.length}>No matching posted activity for this period.</td></tr>}
         </tbody>
         {report.totals && <tfoot><tr>

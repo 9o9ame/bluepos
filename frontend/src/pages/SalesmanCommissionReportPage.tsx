@@ -1,3 +1,4 @@
+import { reportColumnClass, type ReportColumnRole } from '../features/reports/reportColumnRole'
 import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -37,6 +38,7 @@ type Result={data:CommissionRow[];meta:{
   totals:{base_quantity:string;net_sale_amount:string|null;commission_amount:string|null;known_net_sale_amount:string;known_commission_amount:string;unavailable_net_lines:number;unavailable_commission_lines:number}
 }}
 const dateLocal=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+const columnRoles: ReportColumnRole[] = ['key','key','key','text','text','key','text','amount','amount','amount','amount','text']
 const headers=['Sale #','Date','Type','Salesman','Customer','Product #','Product','Sale Qty',
   'Net Sale (Ex Tax)','Rate %','Commission','Status']
 const cells=(row:CommissionRow)=>[
@@ -127,9 +129,9 @@ export function SalesmanCommissionReportPage(){
         <p>{report.meta.warehouse.name} · {report.meta.from_date} to {report.meta.to_date}</p>
         <p>{report.meta.total} posted source lines · Page {report.meta.current_page} / {report.meta.last_page}</p>
       </header>
-      <table><thead><tr>{headers.map(title=><th key={title}>{title}</th>)}</tr></thead>
+      <table><thead><tr>{headers.map((title,i)=><th key={title} className={reportColumnClass(columnRoles[i])}>{title}</th>)}</tr></thead>
         <tbody>{report.data.map((row,index)=><tr key={row.document_ulid+':'+row.revision_number+':'+(row.line_ulid??String(index))}>
-          {cells(row).map((cell,j)=><td key={j}>{cell}</td>)}
+          {cells(row).map((cell,j)=><td key={j} className={reportColumnClass(columnRoles[j])}>{cell}</td>)}
         </tr>)}
           {report.data.length===0&&<tr><td colSpan={headers.length}>No assigned posted sales matched.</td></tr>}</tbody>
       </table>

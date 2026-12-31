@@ -1,3 +1,4 @@
+import { reportColumnClass, type ReportColumnRole } from '../features/reports/reportColumnRole'
 import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -24,6 +25,7 @@ type Result = {
   data:ExpiryLotRow[]
   meta:{report_date:string;current_page:number;last_page:number;total:number;warehouse_ulid:string;limitation:string}
 }
+const columnRoles: ReportColumnRole[] = ['key','key','key','text','amount','key']
 const headings=['Expiry Date','Batch #','Product #','Product','Remaining Base Quantity','Status']
 const cells=(row:ExpiryLotRow)=>[row.expiry_date,row.batch_number??'—',row.product.product_number,row.product.name,row.remaining_quantity,row.expired?'Expired':'Not expired']
 const escape=(s:string)=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
@@ -72,8 +74,8 @@ export function ExpiryStockReportPage(){
     {result&&<article className="dba-paper daily-report-sheet" ref={paper} style={{zoom:zoom+'%'}}>
       <header><h1>EXPIRY STOCK — CURRENT REMAINING QUANTITY</h1><p>{session?.warehouse.name} · {result.meta.report_date} · Next {horizon} days</p>
         <p>{result.meta.total} matching lots · Page {result.meta.current_page} of {result.meta.last_page}</p></header>
-      <table><thead><tr>{headings.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>
-      {result.data.map(row=><tr key={row.ulid}>{cells(row).map((value,i)=><td key={i}>{value}</td>)}</tr>)}
+      <table><thead><tr>{headings.map((h,i)=><th key={h} className={reportColumnClass(columnRoles[i])}>{h}</th>)}</tr></thead><tbody>
+      {result.data.map(row=><tr key={row.ulid}>{cells(row).map((value,i)=><td key={i} className={reportColumnClass(columnRoles[i])}>{value}</td>)}</tr>)}
       {result.data.length===0&&<tr><td colSpan={headings.length}>No verified expiry lots matched. Historical purchases are not counted as remaining stock.</td></tr>}
       </tbody></table><p>{result.meta.limitation} Export contains current page only.</p>
     </article>}

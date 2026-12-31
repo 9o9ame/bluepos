@@ -1,3 +1,4 @@
+import { reportColumnClass, type ReportColumnRole } from '../features/reports/reportColumnRole'
 import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
@@ -102,6 +103,17 @@ const display = (raw: unknown) => {
   if (!/^-?\d+(?:\.\d+)?$/.test(value)) return value
   const [whole, decimal] = value.split('.')
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (decimal === undefined ? '' : '.' + decimal)
+}
+const nextReportRole = (key: string): ReportColumnRole => {
+  if (key.startsWith('day:')) return 'amount'
+  switch (key) {
+    case 'date': case 'number': case 'type': case 'party_ntn': case 'party_strn': case 'hs_code': return 'key'
+    case 'sold': case 'stock_at': case 'current_stock': case 'rate': case 'amount':
+    case 'quantity_in': case 'quantity_out': case 'unit_cost': case 'total_cost':
+    case 'count': case 'quantity': case 'tax_rate': case 'value': case 'tax': case 'gross':
+    case 'debit': case 'credit': case 'balance': return 'amount'
+    default: return 'text'
+  }
 }
 const columns: Record<Kind, { key: string; title: string }[]> = {
   advance: [
@@ -321,12 +333,11 @@ function NextReportsContent({ kind }: { kind: Kind }) {
         {kind.startsWith('fbr-') && <p><strong>INTERNAL TAX REVIEW — NOT FBR FILING-READY</strong></p>}
       </header>
       <table>
-        <thead><tr>{headers.map(col => <th key={col.key}>{col.title}</th>)}</tr></thead>
+        <thead><tr>{headers.map(col => <th key={col.key} className={reportColumnClass(nextReportRole(col.key))}>{col.title}</th>)}</tr></thead>
         <tbody>
           {rows.map((row,i) => <tr key={String(row.line_ulid ?? row.ulid ?? row.document_ulid ?? i) + '-' + i}>
-            {headers.map(col => <td key={col.key} className={typeof cell(row,col.key) === 'string' &&
-                /^-?\d+(?:\.\d+)?$/.test(String(cell(row,col.key))) ? 'dba-amount' : undefined}>
-              {display(cell(row,col.key))}
+            {headers.map(col => <td key={col.key} className={reportColumnClass(nextReportRole(col.key))}>
+              {nextReportRole(col.key) === 'amount' ? display(cell(row,col.key)) : present(cell(row,col.key))}
               {kind === 'detailed' && col.key === 'party' && Array.isArray(row.lines) &&
                 <div className="dba-account-meta">
                   {(row.lines as {product?:{name:string};quantity:string;amount:string}[]).map((line,j) =>
@@ -345,10 +356,10 @@ function NextReportsContent({ kind }: { kind: Kind }) {
       {report.ledger && <section>
         <h2>{report.ledger.account.name} — Posted Account Ledger</h2>
         <p>Opening: {display(report.ledger.opening)}　Closing: {display(report.ledger.closing)}</p>
-        <table><thead><tr><th>Date</th><th>Voucher</th><th>Description</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead>
+        <table><thead><tr><th className="dba-key">Date</th><th className="dba-key">Voucher</th><th className="dba-text">Description</th><th className="dba-amount">Debit</th><th className="dba-amount">Credit</th><th className="dba-amount">Balance</th></tr></thead>
           <tbody>{report.ledger.rows.map(line => <tr key={String(line.ulid)}>
             {['date','number','description','debit','credit','balance'].map(field =>
-              <td key={field}>{display(line[field])}</td>)}
+              <td key={field} className={reportColumnClass(nextReportRole(field))}>{nextReportRole(field) === 'amount' ? display(line[field]) : present(line[field])}</td>)}
           </tr>)}</tbody>
         </table>
       </section>}

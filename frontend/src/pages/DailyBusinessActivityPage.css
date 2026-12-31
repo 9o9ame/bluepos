@@ -67,3 +67,193 @@
   .dba-pagination .ui-button { padding-inline: 6px; }
 }
 @media print { .dba-pagination { display: none !important; } }
+
+/* Screen previews have one scroll owner. The report paper grows to the
+   intrinsic table width/height; it must never shrink into a second scrollbar.
+   Keep the existing printable paper and its layout separate from screen zoom. */
+@media screen {
+  .workspace-host-inner:has(> .dba-preview) {
+    overflow: hidden;
+    min-width: 0;
+  }
+  .dba-page:not(.dba-preview) {
+    min-width: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+  .dba-page:not(.dba-preview) > * {
+    flex-shrink: 0;
+    max-width: 100%;
+  }
+  .dba-preview {
+    min-width: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    gap: 0;
+  }
+  .dba-preview > .report-viewer-toolbar,
+  .dba-preview > .dba-pagination {
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    left: 0;
+  }
+  .dba-preview > .dba-pagination {
+    position: sticky;
+    bottom: 0;
+    z-index: 11;
+    background: var(--ui-surface-subtle);
+    border-top: 1px solid var(--ui-border);
+    padding-block: 5px;
+  }
+  .dba-preview > .dba-paper {
+    flex: 0 0 auto;
+    min-width: min-content;
+    max-width: none;
+    overflow: visible;
+    margin: 12px auto;
+    padding: 18px;
+  }
+  .dba-preview > .daily-report-sheet {
+    width: min(1680px, calc(100% - 24px));
+  }
+  .dba-preview .dba-paper > header {
+    /* Keep the title initially in view on intrinsically wide sheets. */
+    width: min(100%, calc(100vw - 64px));
+    margin-inline: 0;
+    margin-bottom: 14px;
+    overflow-wrap: anywhere;
+  }
+  .dba-preview .dba-paper > header p { margin: 5px 0; }
+  .dba-preview .dba-paper table th.dba-key,
+  .dba-preview .dba-paper table td.dba-key {
+    text-align: left;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .dba-preview .dba-paper table th.dba-amount,
+  .dba-preview .dba-paper table td.dba-amount {
+    white-space: nowrap;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .dba-preview .dba-paper table th.dba-text,
+  .dba-preview .dba-paper table td.dba-text {
+    width: clamp(112px, 13vw, 230px);
+    min-width: 112px;
+    max-width: 270px;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+  .dba-preview .dba-paper > table th,
+  .dba-preview .dba-paper > table td,
+  .dba-preview .dba-paper section > table th,
+  .dba-preview .dba-paper section > table td {
+    padding: 4px 6px;
+    vertical-align: top;
+  }
+  @media (max-width: 700px) {
+    .dba-preview > .dba-paper {
+      width: calc(100% - 12px);
+      margin: 6px auto;
+      padding: 8px;
+    }
+    .dba-preview .dba-paper > header {
+      width: min(100%, calc(100vw - 32px));
+    }
+  }
+}
+
+/* DBA papers use the normal print flow, not a viewport-sized absolute layer.
+   A named page avoids the unrelated portrait @page rules of frozen reports. */
+@page bluepos-dba-portrait { size: A4 portrait; margin: 9mm; }
+@page bluepos-dba-landscape { size: A4 landscape; margin: 9mm; }
+
+@media print {
+  html:has(.dba-preview), body:has(.dba-preview),
+  body:has(.dba-preview) #root,
+  body:has(.dba-preview) .app-shell,
+  body:has(.dba-preview) .workspace-host,
+  body:has(.dba-preview) .workspace-host-inner,
+  body:has(.dba-preview) .dba-preview {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    width: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+  }
+  body:has(.dba-preview) .app-shell > :not(.workspace-host),
+  body:has(.dba-preview) .workspace-host-inner > :not(.dba-preview),
+  body:has(.dba-preview) .dba-preview > :not(.dba-paper) {
+    display: none !important;
+  }
+  .dba-preview > .dba-paper {
+    page: bluepos-dba-portrait;
+    position: static !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    zoom: 1 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    color: black !important;
+    background: white !important;
+  }
+  .dba-preview > .dba-paper:has(table thead tr > th:nth-child(9)) {
+    page: bluepos-dba-landscape;
+  }
+  .dba-preview .dba-paper * {
+    color: black !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  .dba-preview .dba-paper table {
+    width: 100% !important;
+    min-width: 0 !important;
+    font-size: 9px !important;
+    border-collapse: collapse;
+  }
+  .dba-preview .dba-paper table th,
+  .dba-preview .dba-paper table td {
+    padding: 3px 4px !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    word-break: normal;
+    border-color: #999 !important;
+  }
+  .dba-preview .dba-paper table thead { display: table-header-group; }
+  .dba-preview .dba-paper table thead th,
+  .dba-preview .dba-paper table tfoot th,
+  .dba-preview .dba-paper table tfoot td { background: #eee !important; }
+  .dba-preview .dba-paper table .dba-text {
+    width: 14%;
+    max-width: 18em;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  .dba-preview .dba-paper table .dba-key,
+  .dba-preview .dba-paper table .dba-amount {
+    white-space: nowrap !important;
+    overflow-wrap: normal;
+  }
+  .dba-preview .dba-paper table .dba-amount { text-align: right; }
+  /* Very wide date grids cannot fit all columns at their max-content width
+     on A4. Keep all text, allowing line wraps rather than clipping the PDF. */
+  .dba-preview .dba-paper table:has(thead tr > th:nth-child(15)) th,
+  .dba-preview .dba-paper table:has(thead tr > th:nth-child(15)) td {
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  .dba-preview .dba-paper table tr { break-inside: avoid; page-break-inside: avoid; }
+  .dba-preview .dba-paper h1, .dba-preview .dba-paper h2 { break-after: avoid; }
+}

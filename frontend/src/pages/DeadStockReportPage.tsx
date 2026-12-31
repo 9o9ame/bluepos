@@ -1,3 +1,4 @@
+import { reportColumnClass, type ReportColumnRole } from '../features/reports/reportColumnRole'
 import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -39,6 +40,7 @@ type Result = {
     per_page: number
   }
 }
+const columnRoles: ReportColumnRole[] = ['key','key','text','text','text','amount','key','key','amount','amount','amount']
 const headings = ['Product #', 'SKU', 'Product', 'Category', 'Brand', 'In Stock', 'Last Activity', 'Last Document', 'Days', 'Cost Rate', 'Stock Value']
 function cells(row: DeadStockRow) {
   return [row.product.product_number, row.product.sku ?? '', row.product.name,
@@ -149,9 +151,9 @@ export function DeadStockReportPage() {
         <p>{meta.warehouse.name} · As of {meta.as_of} · {meta.activity_mode === 'any_activity' ? 'No stock activity' : 'No outbound sale'} for {meta.days} days (since {meta.cutoff})</p>
         <p>Positive stock only · {meta.total} matching products · Page {meta.current_page} of {meta.last_page}</p>
       </header>
-      <table><thead><tr>{headings.map(heading => <th key={heading}>{heading}</th>)}</tr></thead>
+      <table><thead><tr>{headings.map((heading,i) => <th key={heading} className={reportColumnClass(columnRoles[i])}>{heading}</th>)}</tr></thead>
         <tbody>{rows.map(row => <tr key={row.product.ulid}>
-          {cells(row).map((value, index) => <td key={index}>{value}</td>)}
+          {cells(row).map((value, index) => <td key={index} className={reportColumnClass(columnRoles[index])}>{value}</td>)}
         </tr>)}
         {rows.length === 0 && <tr><td colSpan={headings.length}>No matching dead stock.</td></tr>}
         </tbody></table>
