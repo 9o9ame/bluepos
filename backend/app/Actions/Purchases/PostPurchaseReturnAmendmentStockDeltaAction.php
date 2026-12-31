@@ -3,6 +3,7 @@
 namespace App\Actions\Purchases;
 
 use App\Actions\Inventory\PostStockMovementAction;
+use App\Actions\Inventory\ReturnLotRevisionPlanner;
 use App\Enums\StockMovementType;
 use App\Exceptions\ApiException;
 use App\Models\Product;
@@ -26,24 +27,20 @@ class PostPurchaseReturnAmendmentStockDeltaAction
     public function execute(
         PurchaseReturn $document,
         array $before,
-        array $afterLines,
+        array &$afterLines,
         int $revisionNumber,
+        ?string $afterSource = null,
     ): void {
         $tenantId = $this->tenantContext->tenantId();
-        $affectedProducts = array_map(fn ($line) => (string) ($line['product']['ulid'] ?? ''), $before['lines'] ?? []);
-        foreach ($afterLines as $line) {
-            $item = $line['product'] ?? null;
-            $affectedProducts[] = $item instanceof Product ? $item->ulid : (string) ($item['ulid'] ?? '');
-        }
-        app(\App\Actions\Inventory\ProductLotAllocator::class)->assertUnsupported($tenantId, (int) $document->warehouse_id, $affectedProducts);
-
         $beforeByProduct = [];
+        $oldRows=[];
         foreach (($before['lines'] ?? []) as $line) {
             $ulid = (string) ($line['product']['ulid'] ?? '');
             if ($ulid === '') {
                 continue;
             }
 
+            $oldRows[$ulid][]=$line;
             $beforeByProduct[$ulid] = bcadd(
                 $beforeByProduct[$ulid] ?? '0.000000',
                 (string) ($line['base_quantity'] ?? '0'),
@@ -53,7 +50,8 @@ class PostPurchaseReturnAmendmentStockDeltaAction
 
         $afterByProduct = [];
         $preparedByProduct = [];
-        foreach ($afterLines as $line) {
+        $newRows=[];
+        foreach ($afterLines as $index=>$line) {
             $ulid = (string) $line['product']->ulid;
             $afterByProduct[$ulid] = bcadd(
                 $afterByProduct[$ulid] ?? '0.000000',
@@ -61,6 +59,7 @@ class PostPurchaseReturnAmendmentStockDeltaAction
                 6,
             );
             $preparedByProduct[$ulid] = $line;
+            $newRows[$ulid][$index]=$line;
         }
 
         foreach (array_values(array_unique(array_merge(
@@ -74,10 +73,6 @@ class PostPurchaseReturnAmendmentStockDeltaAction
                 $beforeByProduct[$productUlid] ?? '0.000000',
                 6,
             );
-
-            if (bccomp($effectiveDelta, '0', 6) === 0) {
-                continue;
-            }
 
             $movementQty = bcmul($effectiveDelta, '-1', 6);
 
@@ -96,6 +91,12 @@ class PostPurchaseReturnAmendmentStockDeltaAction
                     409,
                 );
             }
+
+            $source=$before['original_purchase']['ulid'] ?? null;
+            $plan=app(ReturnLotRevisionPlanner::class)->execute($document->warehouse,$product,$document->ulid,false,
+                $source,$afterSource,$oldRows[$productUlid] ?? [],$newRows[$productUlid] ?? []);
+            foreach ($plan['selections'] ?? [] as $index=>$selection) $afterLines[$index]['lot_inputs']=$selection;
+            if (bccomp($movementQty,'0',6)===0 && ($plan===null || $plan['changes']===[])) continue;
 
             $unitCost = $this->effectiveReturnUnitCost($document, $product);
 
@@ -123,9 +124,10 @@ class PostPurchaseReturnAmendmentStockDeltaAction
             $this->postMovement->execute([
                 'warehouse' => $document->warehouse,
                 'product' => $product,
-                'movement_type' => StockMovementType::PurchaseReturnAmendment,
+                'movement_type' => bccomp($movementQty,'0',6)===0 ? StockMovementType::LotReclassification : StockMovementType::PurchaseReturnAmendment,
+                'lot_return_revision'=>$plan===null?null:['changes'=>$plan['changes'],'number'=>$revisionNumber],
                 'quantity' => $movementQty,
-                'unit_cost' => $unitCost,
+                'unit_cost' => bccomp($movementQty,'0',6)===0?'0.0000':$unitCost,
                 'reference_type' => 'purchase_return_amendment',
                 'reference_ulid' => $document->ulid,
                 'reference_line_ulid' => null,

@@ -436,7 +436,7 @@ class SaleReturnController extends Controller
                 'sale_item_ulid' => $item->ulid,
                 ...($item->product ? app(\App\Actions\Inventory\ProductLotAllocator::class)->returnableLots(
                     $tenantContext->warehouse(), $item->product, \App\Enums\StockMovementType::SaleReturn,
-                    ['document_ulid' => $sale->ulid, 'line_ulid' => $item->ulid],
+                    ['document_ulid' => $sale->ulid, 'line_ulid' => $item->ulid], $excludeReturnUlid!==''?$excludeReturnUlid:null,
                 ) : ['lot_tracking_active' => false, 'returnable_lots' => []]),
                 'line_kind' => $item->line_kind->value,
                 'product' => [

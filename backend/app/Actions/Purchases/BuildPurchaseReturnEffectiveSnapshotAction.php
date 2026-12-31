@@ -73,6 +73,7 @@ class BuildPurchaseReturnEffectiveSnapshotAction
                 'expiry_date' => $line->expiry_date?->toDateString(),
                 'reason' => $line->reason,
                 'notes' => $line->notes,
+                'lot_inputs'=>$line->lot_inputs?array_intersect_key($line->lot_inputs,array_flip(['verified','entries'])):null,
                 'product' => $line->product ? [
                     'ulid' => $line->product->ulid,
                     'product_number' => $line->product->product_number,
@@ -139,6 +140,7 @@ class BuildPurchaseReturnEffectiveSnapshotAction
                 'expiry_date' => $line['expiry_date'],
                 'reason' => $line['reason'],
                 'notes' => $line['notes'],
+                'lot_inputs'=>$line['lot_inputs'] ?? null,
                 'product' => [
                     'ulid' => $line['product']->ulid,
                     'product_number' => $line['product']->product_number,

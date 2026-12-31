@@ -26,11 +26,15 @@ class PrepareSaleReturnAmendmentAction
     {
         $invoiceMode = $document->sale_id !== null;
         $lines = [];
+        $seen = [];
 
         foreach (($data['lines'] ?? []) as $index => $item) {
-            $lines[] = $invoiceMode
-                ? $this->invoiceLine($document, $item, $index)
-                : $this->generalLine($item, $index);
+            $line = $invoiceMode ? $this->invoiceLine($document,$item,$index) : $this->generalLine($item,$index);
+            $key=$line['sale_item']?->ulid ?? $line['product']->ulid;
+            if (isset($seen[$key])) throw ValidationException::withMessages(["lines.$index.sale_item_ulid"=>'Return each original source line or general product only once.']);
+            $seen[$key]=true;
+            $line['lot_inputs']=$item['lot_inputs'] ?? null;
+            $lines[]=$line;
         }
 
         if ($lines === []) {
@@ -51,7 +55,7 @@ class PrepareSaleReturnAmendmentAction
      */
     private function invoiceLine(SaleReturn $document, array $item, int $index): array
     {
-        if (! $document->sale || $document->sale->status !== SaleStatus::Posted) {
+        if (! $document->sale || $document->sale->status !== SaleStatus::Posted || $document->sale->latestRevision()->exists()) {
             throw ValidationException::withMessages([
                 "lines.$index.sale_item_ulid" => 'Original sale is not available for returns.',
             ]);

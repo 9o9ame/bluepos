@@ -158,6 +158,7 @@ class PurchaseReturnController extends Controller
         $this->authorize('amend', $document);
 
         $data = $request->validate([
+            ...\App\Http\Requests\Inventory\InventoryLotInputRules::rules(false,'lines.*.'),
             'revision_reason' => ['required', 'string', 'max:500'],
             'purchase_ulid' => ['nullable', 'string', 'size:26'],
             'supplier_ulid' => ['nullable', 'string', 'size:26'],
@@ -370,6 +371,10 @@ class PurchaseReturnController extends Controller
             $returned = bcsub((string) $line->base_quantity, $remaining, 6);
             $rows[] = [
                 'purchase_line_ulid' => $line->ulid,
+                ...($line->product ? app(\App\Actions\Inventory\ProductLotAllocator::class)->returnableLots(
+                    $tenantContext->warehouse(),$line->product,\App\Enums\StockMovementType::PurchaseReturn,
+                    ['document_ulid'=>$invoice->ulid,'line_ulid'=>$line->ulid],$excludeReturnUlid!==''?$excludeReturnUlid:null,
+                ) : ['lot_tracking_active'=>false,'returnable_lots'=>[]]),
                 'product' => [
                     'ulid' => $line->product?->ulid,
                     'product_number' => $line->product?->product_number,

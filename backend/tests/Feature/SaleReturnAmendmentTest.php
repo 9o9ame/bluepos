@@ -56,6 +56,13 @@ class SaleReturnAmendmentTest extends TestCase
         $this->assertSame('100.0000', (string) $document->fresh()->grand_total);
         $this->assertSame('1.000000', (string) $originalLine->fresh()->quantity);
         $this->assertSame('8.000000', $this->stockFor($productUlid));
+        // Ordinary unactivated returns must honor the effective amendment,
+        // not the immutable original line quantity.
+        $this->getJson('/api/sales/'.$saleUlid.'/returnable-lines')->assertOk()
+            ->assertJsonPath('data.0.remaining_returnable_quantity','2.000000');
+        $pending=$this->postJson('/api/sales-returns',['sale_ulid'=>$saleUlid],$this->idem('effective-cap-next-return'))->assertCreated()->json('ulid');
+        $this->postJson('/api/sales-returns/'.$pending.'/lines',['sale_item_ulid'=>$saleItemUlid,'quantity'=>'3'])->assertStatus(422);
+
 
         $this->patchJson('/api/sales-returns/'.$returnUlid.'/amend', [
             'revision_reason' => 'Retry',
@@ -99,6 +106,12 @@ class SaleReturnAmendmentTest extends TestCase
             ->assertOk()
             ->assertJsonPath('returned_amount', '100.0000');
 
+        $this->getJson('/api/sales/'.$saleUlid.'/returnable-lines')->assertOk()
+            ->assertJsonPath('data.0.remaining_returnable_quantity','3.000000');
+        $this->postJson('/api/sales-returns/'.$pending.'/lines',['sale_item_ulid'=>$saleItemUlid,'quantity'=>'3'])->assertCreated();
+        $this->postJson('/api/sales-returns/'.$pending.'/post')->assertOk();
+        $this->getJson('/api/sales/'.$saleUlid.'/returnable-lines')->assertOk()
+            ->assertJsonPath('data.0.remaining_returnable_quantity','0.000000');
         $this->assertNoInternalIds($first->json());
     }
 

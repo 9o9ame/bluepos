@@ -99,6 +99,7 @@ class AmendPurchaseReturnAction
                 $before,
                 $prepared['lines'],
                 $revisionNumber,
+                $prepared['header']['original_purchase']['ulid'] ?? null,
             );
 
             $previousJournal = $this->effectiveJournal($document, $before);

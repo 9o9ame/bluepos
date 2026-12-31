@@ -251,16 +251,28 @@ class RecalculateSaleReturnTotalsAction
         SaleItem $saleItem,
         ?int $excludeReturnId = null,
     ): string {
-        $query = SaleReturnLine::query()
-            ->where('sale_item_id', $saleItem->id)
-            ->whereHas('saleReturn', function ($q) use ($excludeReturnId): void {
-                $q->where('status', SaleReturnStatus::Posted->value);
-                if ($excludeReturnId !== null) {
-                    $q->where('id', '!=', $excludeReturnId);
+        $returns = SaleReturn::query()
+            ->forTenant((int)$saleItem->tenant_id)
+            ->where('sale_id',$saleItem->sale_id)
+            ->where('status',SaleReturnStatus::Posted->value)
+            ->when($excludeReturnId!==null,fn($query)=>$query->where('id','!=',$excludeReturnId))
+            ->with(['latestRevision','lines'=>fn($query)=>$query->where('sale_item_id',$saleItem->id)])
+            ->get();
+        $returned='0.000000';
+        foreach ($returns as $return) {
+            $snapshot = $return->latestRevision?->after_snapshot;
+            if (is_array($snapshot)) {
+                foreach ($snapshot['lines'] ?? [] as $line) {
+                    if (($line['original_sale_item_ulid'] ?? null)===$saleItem->ulid) {
+                        $returned=bcadd($returned,(string)$line['quantity'],6);
+                    }
                 }
-            });
-
-        $returned = bcadd((string) ($query->sum('quantity') ?: '0'), '0', 6);
+            } else {
+                foreach ($return->lines as $line) {
+                    $returned=bcadd($returned,(string)$line->quantity,6);
+                }
+            }
+        }
         $remaining = bcsub((string) $saleItem->quantity, $returned, 6);
 
         return bccomp($remaining, '0', 6) === -1 ? '0.000000' : $remaining;

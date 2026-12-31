@@ -88,6 +88,7 @@ export function amendPurchaseReturn(
     reason?: string | null
     notes?: string | null
     lines: Array<{
+      lot_inputs?: ReturnLotInput|null
       purchase_line_ulid?: string
       product_ulid?: string
       quantity: string

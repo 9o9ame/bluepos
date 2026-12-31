@@ -91,10 +91,12 @@ class BuildSaleReturnEffectiveSnapshotAction
                 'line_total' => (string) $line->line_total,
                 'reason' => $line->reason,
                 'notes' => $line->notes,
+                'lot_inputs'=>$line->lot_inputs?array_intersect_key($line->lot_inputs,array_flip(['verified','entries'])):null,
                 'product' => $line->product ? [
                     'ulid' => $line->product->ulid,
                     'product_number' => $line->product->product_number,
                     'name' => $line->product->name,
+                    'track_batch'=>(bool)$line->product->track_batch,'track_expiry'=>(bool)$line->product->track_expiry,
                     'category' => $line->product->category ? [
                         'ulid' => $line->product->category->ulid,
                         'name' => $line->product->category->name,
@@ -156,10 +158,12 @@ class BuildSaleReturnEffectiveSnapshotAction
                 'line_total' => $line['line_total'],
                 'reason' => $line['reason'],
                 'notes' => $line['notes'],
+                'lot_inputs'=>$line['lot_inputs'] ?? null,
                 'product' => [
                     'ulid' => $line['product']->ulid,
                     'product_number' => $line['product']->product_number,
                     'name' => $line['product']->name,
+                    'track_batch'=>(bool)$line['product']->track_batch,'track_expiry'=>(bool)$line['product']->track_expiry,
                     'category' => $line['product']->category ? [
                         'ulid' => $line['product']->category->ulid,
                         'name' => $line['product']->category->name,

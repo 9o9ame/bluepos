@@ -823,11 +823,13 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
               .filter(([, quantity]) => Number(quantity) > 0)
               .map(([saleItemUlid, quantity]) => ({
                 sale_item_ulid: saleItemUlid,
+                lot_inputs:linkedLotInputs[saleItemUlid]??null,
                 quantity: qty(quantity),
                 reason: reason || null,
               }))
           : generalRows.map((row) => ({
               product_ulid: row.product_ulid,
+              lot_inputs:row.lot_inputs??null,
               quantity: qty(row.quantity),
               unit_price: Number(row.unit_price || 0).toFixed(4),
               discount_percent: Number(row.discount_percent || 0).toFixed(8),

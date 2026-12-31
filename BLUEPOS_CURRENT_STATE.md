@@ -1,3 +1,10 @@
+## 2026-12-31 — RR-11 verified return revisions (pilot Stage C2b)
+
+- Effective return cap now uses latest revision snapshots for ordinary customer returns. Verified return amendments preserve original source movement and lot identity, signed source caps and physical lot net changes; duplicate source rows refused.
+- General and supported linked return corrections use existing revision/accounting pipeline. Source invoice/mode changes on activated supplier returns and returns against amended original invoices remain guarded. No schema change; pilot activation stays OFF pending projection repair and release acceptance.
+
+---
+
 ## 2026-12-31 — RR-11 verified sale revisions (pilot Stage C2a)
 
 - Sales Invoice revision uses exact effective signed lot allocations from immutable own source history, explicit complete verified product quantities including free goods, scoped review and zero-net correction. Additional expired withdrawal refused; original movement, COGS and journal revision behavior unchanged.

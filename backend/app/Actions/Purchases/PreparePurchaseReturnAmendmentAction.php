@@ -101,11 +101,15 @@ class PreparePurchaseReturnAmendmentAction
         }
 
         $lines = [];
+        $seen = [];
 
         foreach (($data['lines'] ?? []) as $index => $item) {
-            $lines[] = $invoice
-                ? $this->invoiceLine($document, $invoice, $item, $index)
-                : $this->generalLine($item, $index);
+            $line = $invoice ? $this->invoiceLine($document,$invoice,$item,$index) : $this->generalLine($item,$index);
+            $key=$line['purchase_line']?->ulid ?? $line['product']->ulid;
+            if (isset($seen[$key])) throw ValidationException::withMessages(["lines.$index.purchase_line_ulid"=>'Return each original source line or general product only once.']);
+            $seen[$key]=true;
+            $line['lot_inputs']=$item['lot_inputs'] ?? null;
+            $lines[]=$line;
         }
 
         if ($lines === []) {
@@ -300,7 +304,7 @@ class PreparePurchaseReturnAmendmentAction
             ]);
         }
 
-        if ($product->track_batch || $product->track_expiry) {
+        if (($product->track_batch || $product->track_expiry) && ! app(\App\Actions\Inventory\ProductLotAllocator::class)->active($this->tenantContext->tenantId(),$this->tenantContext->warehouseId(),$product->id)) {
             throw ValidationException::withMessages([
                 "lines.$index.product_ulid" => 'Batch or expiry tracked products must be returned against a posted purchase invoice.',
             ]);
@@ -325,13 +329,13 @@ class PreparePurchaseReturnAmendmentAction
         $batchNumber = $item['batch_number'] ?? null;
         $expiryDate = $item['expiry_date'] ?? null;
 
-        if ($product->track_batch && (! is_string($batchNumber) || trim($batchNumber) === '')) {
+        if (! app(\App\Actions\Inventory\ProductLotAllocator::class)->active($this->tenantContext->tenantId(),$this->tenantContext->warehouseId(),$product->id) && $product->track_batch && (! is_string($batchNumber) || trim($batchNumber) === '')) {
             throw ValidationException::withMessages([
                 "lines.$index.batch_number" => 'Batch number is required for this product.',
             ]);
         }
 
-        if ($product->track_expiry && (! is_string($expiryDate) || trim($expiryDate) === '')) {
+        if (! app(\App\Actions\Inventory\ProductLotAllocator::class)->active($this->tenantContext->tenantId(),$this->tenantContext->warehouseId(),$product->id) && $product->track_expiry && (! is_string($expiryDate) || trim($expiryDate) === '')) {
             throw ValidationException::withMessages([
                 "lines.$index.expiry_date" => 'Expiry date is required for this product.',
             ]);

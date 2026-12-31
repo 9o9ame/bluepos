@@ -105,6 +105,11 @@ final class ProductLotAllocator
             return null;
         }
         $this->assertProjection($balance);
+        if (isset($data['lot_return_revision']) &&
+            (($data['reference_type'] ?? null) === 'sale_return_amendment' && in_array($type,[StockMovementType::SaleReturnAmendment,StockMovementType::LotReclassification],true)
+                || ($data['reference_type'] ?? null) === 'purchase_return_amendment' && in_array($type,[StockMovementType::PurchaseReturnAmendment,StockMovementType::LotReclassification],true))) {
+            return $this->applyReturnRevisionDelta($balance,$warehouse,$product,$data['lot_return_revision']['changes'],$quantity,$data['lot_return_revision']['number']);
+        }
         if ((($data['reference_type'] ?? null) === 'inventory_adjustment_amendment'
             && in_array($type,[StockMovementType::AdjustmentIn,StockMovementType::AdjustmentOut,StockMovementType::LotReclassification],true)
             || ($data['reference_type'] ?? null) === 'sale_amendment'
@@ -190,6 +195,54 @@ final class ProductLotAllocator
             throw new ApiException('LOT_RECONCILIATION_REQUIRED','Revision allocation does not match the movement.',409);
         }
         return ['version'=>1,'kind'=>'revision','entries'=>$entries];
+    }
+
+    /**
+     * Source attribution is separate from actual physical quantity. Net the
+     * signed corrections per lot before changing stock, so a source-only
+     * reclassification never transiently removes already-consumed stock.
+     */
+    private function applyReturnRevisionDelta(StockBalance $balance, Warehouse $warehouse, Product $product, array $changes, string $expected, int $revision): array
+    {
+        $this->assertProjection($balance);
+        $grouped = [];
+        foreach ($changes as $row) {
+            $key = json_encode(['batch_number'=>$row['batch_number'],'expiry_date'=>$row['expiry_date']],JSON_THROW_ON_ERROR);
+            $grouped[$key]['identity'] = ['batch_number'=>$row['batch_number'],'expiry_date'=>$row['expiry_date']];
+            $grouped[$key]['quantity'] = bcadd($grouped[$key]['quantity'] ?? '0',$row['quantity'],6);
+            $grouped[$key]['rows'][] = $row;
+        }
+        $entries = [];
+        $total = '0.000000';
+        foreach ($grouped as $group) {
+            $identity = $group['identity'];
+            $qty = $group['quantity'];
+            $batch = $this->batches((int)$warehouse->tenant_id,$warehouse->id,$product->id)
+                ->where('batch_number',$identity['batch_number'])->where('expiry_date',$identity['expiry_date'])->lockForUpdate()->first();
+            if (bccomp($qty,'0',6)>0) {
+                $physical = $this->receipt($warehouse,$product,$identity,$qty);
+            } elseif ($batch) {
+                $physical = $this->change($batch,$qty);
+            } else {
+                throw new ApiException('LOT_RECONCILIATION_REQUIRED','The corrected return lot is missing.',409);
+            }
+            foreach ($group['rows'] as $row) {
+                $entry = [...$identity,'lot_ulid'=>$physical['lot_ulid'],'quantity'=>$row['quantity'],
+                    'previous_effective_quantity'=>$row['previous_effective_quantity'],'effective_quantity'=>$row['effective_quantity'],
+                    'revision_number'=>$revision,'physical_verified'=>true];
+                if ($row['source_movement_ulid'] !== null) {
+                    $entry['source_movement_ulid'] = $row['source_movement_ulid'];
+                } else {
+                    $entry['general_return'] = true;
+                }
+                $entries[] = $entry;
+                $total = bcadd($total,$row['quantity'],6);
+            }
+        }
+        if (bccomp($total,$expected,6)!==0) {
+            throw new ApiException('LOT_RECONCILIATION_REQUIRED','Revised return allocation does not match stock correction.',409);
+        }
+        return ['version'=>1,'kind'=>'return_revision','entries'=>$entries];
     }
 
     /** FEFO recommendation: expired lots excluded even on backdated sales. */
@@ -423,7 +476,7 @@ final class ProductLotAllocator
     }
 
     /** Original allocation less all immutable posted returns against that exact source. */
-    private function sourceState(Warehouse $warehouse, Product $product, StockMovementType $type, array $source): ?array
+    public function sourceState(Warehouse $warehouse, Product $product, StockMovementType $type, array $source, ?string $excludeReturnUlid = null): ?array
     {
         $sourceType = $type === StockMovementType::SaleReturn ? 'sale' : 'purchase_invoice';
         if (! isset($source['document_ulid'], $source['line_ulid'])) {
@@ -442,7 +495,12 @@ final class ProductLotAllocator
         $already = [];
         $returns = StockMovement::query()->forTenant((int) $warehouse->tenant_id)
             ->where('warehouse_id', $warehouse->id)->where('product_id', $product->id)
-            ->where('movement_type', $type->value)
+            ->whereIn('reference_type', $type === StockMovementType::SaleReturn
+                ? ['sale_return','sale_return_amendment'] : ['purchase_return','purchase_return_amendment'])
+            ->whereIn('movement_type', [$type->value, $type === StockMovementType::SaleReturn
+                ? StockMovementType::SaleReturnAmendment->value : StockMovementType::PurchaseReturnAmendment->value,
+                StockMovementType::LotReclassification->value])
+            ->when($excludeReturnUlid !== null, fn ($query)=>$query->where('reference_ulid','!=',$excludeReturnUlid))
             ->whereRaw('lot_allocations @> ?::jsonb', [json_encode(['entries' => [['source_movement_ulid' => $original->ulid]]], JSON_THROW_ON_ERROR)])
             ->get(['lot_allocations']);
         foreach ($returns as $return) {
@@ -482,12 +540,12 @@ final class ProductLotAllocator
     }
 
     /** Read-only options, no reservation; a return can restore even expired lots. */
-    public function returnableLots(Warehouse $warehouse, Product $product, StockMovementType $type, array $source): array
+    public function returnableLots(Warehouse $warehouse, Product $product, StockMovementType $type, array $source, ?string $excludeReturnUlid = null): array
     {
         if (! $this->active((int) $warehouse->tenant_id, $warehouse->id, $product->id)) {
             return ['lot_tracking_active' => false, 'returnable_lots' => []];
         }
-        $state = $this->sourceState($warehouse, $product, $type, $source);
+        $state = $this->sourceState($warehouse, $product, $type, $source, $excludeReturnUlid);
         return ['lot_tracking_active' => true, 'returnable_lots' => array_values($state['remaining'] ?? []),
             'lot_source_verified' => $state !== null];
     }

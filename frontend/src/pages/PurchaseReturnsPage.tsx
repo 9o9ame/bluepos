@@ -699,21 +699,24 @@ export function PurchaseReturnsPage({
 
         const amendmentLines = generalRows.map((row) => {
           const previous = current?.lines?.find(
-            (line) => line.product?.ulid === row.product_ulid,
+            (line) => row.purchase_line_ulid ? line.original_purchase_line_ulid===row.purchase_line_ulid : line.product?.ulid === row.product_ulid,
           )
 
+          const source=returnable.find(line=>line.purchase_line_ulid===row.purchase_line_ulid)
           return purchaseUlid
             ? {
                 purchase_line_ulid: row.purchase_line_ulid,
+                lot_inputs:row.lot_inputs??null,
                 quantity: qty(row.quantity),
                 discount_amount: Number(row.discount_amount || 0).toFixed(4),
                 tax_amount: Number(row.tax_amount || 0).toFixed(4),
-                batch_number: previous?.batch_number ?? null,
-                expiry_date: previous?.expiry_date ?? null,
+                batch_number: source?.batch_number ?? previous?.batch_number ?? null,
+                expiry_date: source?.expiry_date ?? previous?.expiry_date ?? null,
                 reason: reason || null,
               }
             : {
                 product_ulid: row.product_ulid,
+                lot_inputs:row.lot_inputs??null,
                 quantity: qty(row.quantity),
                 unit_cost: Number(row.unit_cost || 0).toFixed(4),
                 discount_amount: Number(row.discount_amount || 0).toFixed(4),
@@ -781,6 +784,7 @@ export function PurchaseReturnsPage({
 
           const payload = {
             purchase_line_ulid: row.purchase_line_ulid,
+            lot_inputs:row.lot_inputs??null,
             quantity: qty(row.quantity),
             discount_amount: money4(row.discount_amount),
             tax_amount: money4(row.tax_amount),
@@ -1216,7 +1220,12 @@ export function PurchaseReturnsPage({
                                 <span className="purchase-return-unit-hint"> · {row.unit_code}</span>
                               </button>
                             )}
-                            {!readOnly&&!purchaseUlid&&(row.track_batch||row.track_expiry||row.lot_inputs)&&<UiButton label={row.lot_inputs?'Edit lots':'Verify lots'} disabled={Number(row.quantity)<=0} onClick={()=>setLotEditor({key:row.key,productUlid:row.product_ulid,productName:row.product_name,required:displayQuantity(scaled(row.quantity)),mode:'existing',warehouseUlid,value:row.lot_inputs})}/>}
+                            {!readOnly&&((!purchaseUlid&&(row.track_batch||row.track_expiry||row.lot_inputs))||returnable.some(line=>line.purchase_line_ulid===row.purchase_line_ulid&&line.lot_tracking_active))&&
+                              <UiButton label={row.lot_inputs?'Edit lots':'Verify lots'} disabled={Number(row.quantity)<=0} onClick={()=>{
+                                const source=returnable.find(line=>line.purchase_line_ulid===row.purchase_line_ulid)
+                                setLotEditor({key:row.key,productUlid:row.product_ulid,productName:row.product_name,required:displayQuantity(scaled(row.quantity)*scaled(source?.conversion_factor??'1',8)/100000000n),mode:purchaseUlid?'source':'existing',sourceLots:source?.returnable_lots,warehouseUlid,value:row.lot_inputs})
+                              }}/>
+                            }
                           </td>
                           <td className="num is-edit">
                             {readOnly ? row.quantity : (
@@ -1714,7 +1723,7 @@ export function PurchaseReturnsPage({
           </div>
         </div>
       ) : null}
-      {lotEditor&&<ReturnLotEditor key={lotEditor.key} productUlid={lotEditor.productUlid} productName={lotEditor.productName} required={lotEditor.required} mode={lotEditor.mode} sourceLots={lotEditor.sourceLots} value={lotEditor.value} warehouseUlid={lotEditor.warehouseUlid} onClose={()=>setLotEditor(null)} onApply={input=>{setGeneralRows(previous=>previous.map(row=>row.key===lotEditor.key?{...row,lot_inputs:input}:row));setLotEditor(null)}}/>}
+      {lotEditor&&<ReturnLotEditor key={lotEditor.key} productUlid={lotEditor.productUlid} productName={lotEditor.productName} required={lotEditor.required} mode={lotEditor.mode} sourceLots={lotEditor.sourceLots} value={lotEditor.value} warehouseUlid={lotEditor.warehouseUlid} revision={amendingPosted&&lotEditor.mode==='existing'} previousRemoval={document?.lines?.find(line=>line.product?.ulid===lotEditor.productUlid)?.lot_inputs} onClose={()=>setLotEditor(null)} onApply={input=>{setGeneralRows(previous=>previous.map(row=>row.key===lotEditor.key?{...row,lot_inputs:input}:row));setLotEditor(null)}}/>}
     </section>
   )
 }

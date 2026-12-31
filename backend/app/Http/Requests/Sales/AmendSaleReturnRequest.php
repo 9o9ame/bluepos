@@ -15,6 +15,7 @@ class AmendSaleReturnRequest extends FormRequest
     public function rules(): array
     {
         return [
+            ...\App\Http\Requests\Inventory\InventoryLotInputRules::rules(false,'lines.*.'),
             'revision_reason' => ['required', 'string', 'max:500'],
             'reason' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:5000'],
