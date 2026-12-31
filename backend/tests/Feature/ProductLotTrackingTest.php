@@ -130,6 +130,15 @@ class ProductLotTrackingTest extends TestCase
         $this->assertNoInternalIds($report->json());
         $this->getJson('/api/reports/products/expiry-stock?horizon_days=30')
             ->assertOk()->assertJsonCount(2,'data');
+        // Browser query parameters arrive as strings; validate then explicitly cast
+        // horizon and pagination before passing them to Carbon/the paginator.
+        $this->getJson('/api/reports/products/expiry-stock?horizon_days=15&include_expired=0&per_page=1&page=1')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.batch_number', 'EARLY')
+            ->assertJsonPath('meta.total', 1)->assertJsonPath('meta.current_page', 1);
+        $this->getJson('/api/reports/products/expiry-stock?horizon_days=30&include_expired=1&per_page=1&page=2')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.batch_number', 'EARLY')
+            ->assertJsonPath('meta.current_page', 2)->assertJsonPath('meta.last_page', 3);
+        $this->getJson('/api/reports/products/expiry-stock?horizon_days=0')->assertStatus(422);
         // Turning off pilot activation cannot turn off protection of existing lots.
         config(['inventory.lot_activation_enabled' => false]);
         $context = app(TenantContext::class);

@@ -99,16 +99,17 @@ jobs:
           cp .env.example .env
           php artisan key:generate --force
           php artisan migrate --env=testing --force
+      - name: Verified lot activation, allocation and expiry report
+        run: php artisan test tests/Feature/ProductLotTrackingTest.php
       - name: Salesman commission and posted stock trade values regression
         run: php artisan test tests/Feature/SalesmanCommissionReportTest.php tests/Feature/StockActivityBetweenDatesReportTest.php
       - name: Bulk import progress, replay and tenant isolation regression
         run: php artisan test tests/Feature/PlatformTenantImportTest.php
       - name: Attendance setup and sync regression
         run: php artisan test tests/Feature/AttendanceMachineTest.php
-      - name: Lot tracking and legacy stock posting regression
+      - name: Legacy stock posting regression
         run: |
           php artisan test \
-            tests/Feature/ProductLotTrackingTest.php \
             tests/Feature/CreateSaleTest.php \
             tests/Feature/SaleReturnTest.php \
             tests/Feature/PurchaseInvoiceTest.php \
