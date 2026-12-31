@@ -7,7 +7,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import type { UiSelectOption } from './UiSelect'
-import { UI_LAYER } from './uiLayers'
+import { useDropdownLayer } from './UiOverlayContext'
 import { popupGeometry } from './popupGeometry'
 import './UiMultiSelect.css'
 
@@ -18,7 +18,7 @@ export function UiMultiSelect({
   disabled = false,
   className,
   placeholder = 'Select…',
-  menuZIndex = UI_LAYER.dropdown,
+  menuZIndex,
   maxMenuHeight = 260,
   'aria-label': ariaLabel,
 }: {
@@ -32,6 +32,7 @@ export function UiMultiSelect({
   maxMenuHeight?: number
   'aria-label'?: string
 }) {
+  const layer = useDropdownLayer(menuZIndex)
   const listId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -129,7 +130,7 @@ export function UiMultiSelect({
                 left: pos.left,
                 width: pos.width,
                 maxHeight: pos.maxHeight,
-                zIndex: menuZIndex,
+                zIndex: layer,
               }}
             >
               <div className="ui-select-menu-inner">

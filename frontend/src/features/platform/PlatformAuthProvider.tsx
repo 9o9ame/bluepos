@@ -10,9 +10,11 @@ import {
   platformLogout,
   platformResendMfa,
   platformVerifyMfa,
+  updatePlatformAppearance,
   type PlatformLoginInput,
   type PlatformMfaInput,
 } from '../../api/platform'
+import type { AppearancePreferences } from '../../types/auth'
 import type { PlatformUser } from '../../types/platform'
 import { authenticatePlatformSession, clearPlatformSession } from './authenticatePlatformSession'
 
@@ -43,6 +45,7 @@ type PlatformAuthContextValue = {
     password_confirmation: string
   }) => Promise<void>
   logout: () => Promise<void>
+  saveAppearance: (appearance: AppearancePreferences) => Promise<void>
   withRecentMfa: <T>(action: () => Promise<T>) => Promise<T>
 }
 
@@ -55,6 +58,8 @@ function PlatformAuthState({ children }: { children: ReactNode }) {
     queryFn: ({ signal }) => fetchPlatformMe(signal),
     retry: false,
   })
+  const appearanceQueue = useRef<Promise<unknown>>(Promise.resolve())
+  const appearanceVersion = useRef(0)
   const [stepUp, setStepUp] = useState<StepUpState | null>(null)
   const stepUpWaiter = useRef<{ resolve: () => void; reject: (error: Error) => void } | null>(null)
 
@@ -106,6 +111,23 @@ function PlatformAuthState({ children }: { children: ReactNode }) {
       await client.invalidateQueries({ queryKey: ['platform', 'me'] })
     },
     logout: () => logoutMutation.mutateAsync(),
+    saveAppearance: async (appearance) => {
+      if (!user) throw new Error('Please sign in again.')
+      const accountUlid = user.ulid
+      const version = ++appearanceVersion.current
+      // Preserve click order across rapid changes and modal reopen. Never carry
+      // a queued update across an account switch/logout.
+      const pending = appearanceQueue.current.catch(() => undefined).then(() => {
+        if (client.getQueryData<PlatformUser>(['platform', 'me'])?.ulid !== accountUlid) throw new Error('Account changed.')
+        return updatePlatformAppearance(appearance)
+      })
+      appearanceQueue.current = pending
+      const saved = await pending
+      if (appearanceVersion.current === version) {
+        client.setQueryData<PlatformUser | null>(['platform', 'me'], (current) =>
+          current?.ulid === accountUlid ? { ...current, appearance: saved.appearance } : current)
+      }
+    },
     withRecentMfa: async (action) => {
       try {
         return await action()

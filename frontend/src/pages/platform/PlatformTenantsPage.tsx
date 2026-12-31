@@ -219,6 +219,7 @@ export function PlatformTenantsPage() {
                 <td className="space-x-2 whitespace-nowrap p-1">
                   <Link className="underline" to={`/platform/tenants/${tenant.ulid}?tab=Devices`}>Devices / Approvals</Link>
                   <Link className="underline" to={`/platform/tenants/${tenant.ulid}?tab=Login%20Activity`}>Login Activity</Link>
+                  <Link className="underline" to={`/platform/tenants/${tenant.ulid}?tab=Services`}>Services / Access</Link>
                   {canImport ? <button type="button" className="underline" onClick={() => setImporting(tenant)}>Import Data</button> : null}
                   {canEdit ? (
                     <button type="button" className="underline" onClick={() => setEditing(tenant)}>
@@ -321,7 +322,12 @@ function TenantEditModal({
           <input className="mt-1 h-8 w-full rounded border px-2" value={currency} onChange={(event) => setCurrency(event.target.value)} required maxLength={3} />
         </label>
         {error ? <p className="text-red-700">{error}</p> : null}
-        <div className="flex gap-2">
+        <div className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] p-2">
+          <strong>Service access</strong>
+          <p>Allow or disable services for this tenant, independently of its plan.</p>
+          <Link className="ui-button is-info mt-2" to={`/platform/tenants/${tenant.ulid}?tab=Services`}>Manage tenant services</Link>
+        </div>
+        <div className="flex flex-wrap gap-2">
           <button type="submit" className="rounded bg-slate-950 px-3 py-1 text-white">
             Save
           </button>

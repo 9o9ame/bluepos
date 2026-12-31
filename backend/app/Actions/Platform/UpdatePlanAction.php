@@ -46,7 +46,7 @@ class UpdatePlanAction
             foreach (FeatureCatalogue::keys() as $key) {
                 PlanFeature::query()->updateOrCreate(
                     ['plan_id' => $plan->id, 'feature_key' => $key],
-                    ['enabled' => (bool) ($features[$key] ?? false)],
+                    ['enabled' => FeatureCatalogue::alwaysIncluded($key) || (bool) ($features[$key] ?? false)],
                 );
             }
 

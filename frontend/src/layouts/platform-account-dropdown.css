@@ -8,11 +8,12 @@
 }
 .platform-account-avatar {
   display: grid; place-items: center; flex: none; width: 32px; height: 32px;
-  color: var(--ui-surface); background: var(--ui-accent);
+  color: var(--ui-on-accent); background: var(--ui-accent);
   border-radius: var(--control-radius);
 }
 .platform-account-label, .platform-account-item-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.platform-account-label strong, .platform-account-item-text strong { font-size: 12px; font-weight: 650; line-height: 1.35; }
+.platform-account-label strong { color: var(--ui-text); }
+.platform-account-label strong, .platform-account-item-text strong { overflow-wrap: anywhere; font-size: 12px; font-weight: 650; line-height: 1.35; }
 .platform-account-label small, .platform-account-item-text small { color: var(--ui-text-muted); font-size: 10px; line-height: 1.4; }
 .platform-account-chevron { display: grid; place-items: center; background: var(--ui-accent-soft); color: var(--ui-accent-strong); border-radius: var(--control-radius); padding: 4px; }
 .platform-account-trigger[aria-expanded="true"] .platform-account-chevron svg { transform: rotate(180deg); }

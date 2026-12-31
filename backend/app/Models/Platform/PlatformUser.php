@@ -41,7 +41,25 @@ class PlatformUser extends Authenticatable
             'security_version' => 'integer',
             'last_login_at' => 'datetime',
             'last_mfa_verified_at' => 'datetime',
+            'appearance_preferences' => 'array',
         ];
+    }
+
+    /** @return array<string, mixed> */
+    public function resolvedAppearancePreferences(): array
+    {
+        $defaults = [
+            'theme' => 'system',
+            'skin' => 'classic',
+            'font' => 'roboto-condensed',
+            'primaryTheme' => 'blue',
+            'density' => 'comfortable',
+            'radius' => 'medium',
+            'shadow' => 'soft',
+            'animations' => true,
+        ];
+
+        return array_replace($defaults, array_intersect_key($this->appearance_preferences ?? [], $defaults));
     }
 
     /**

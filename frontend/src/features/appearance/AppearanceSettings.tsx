@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthProvider'
 import { updateAppearance } from '../../api/auth'
 import { UiSelect } from '../../components/ui/UiSelect'
+import { UiButton } from '../../components/ui/UiButton'
+import type { AppearancePreferences } from '../../types/auth'
 import {
   useAppearance,
   type DensityPreference,
@@ -32,17 +34,39 @@ const PRIMARY_OPTIONS: Array<{ value: PrimaryTheme; label: string }> = [
 ]
 
 export function AppearanceSettings() {
-  const appearance = useAppearance()
   const { session } = useAuth()
   const notificationToneKey = session ? 'bluepos-notification-tone:' + session.tenant.ulid + ':' + session.user.ulid : null
+  return <AppearanceSettingsControls savePreferences={updateAppearance} notificationToneKey={notificationToneKey} />
+}
+
+/** Shared tenant/platform controls; each account surface supplies its own persistence. */
+export function AppearanceSettingsControls({
+  savePreferences,
+  notificationToneKey = null,
+  menuZIndex,
+  showSaveStatus = false,
+}: {
+  savePreferences: (preferences: AppearancePreferences) => Promise<unknown>
+  notificationToneKey?: string | null
+  menuZIndex?: number
+  showSaveStatus?: boolean
+}) {
+  const appearance = useAppearance()
+  const controlId = useId()
   const [notificationTone, setNotificationTone] = useState(() => notificationToneKey ? localStorage.getItem(notificationToneKey) || '07' : '07')
   useEffect(() => { if (notificationToneKey) setNotificationTone(localStorage.getItem(notificationToneKey) || '07') }, [notificationToneKey])
   const { theme, skin, font, primaryTheme, density, radius, shadow, animations } = appearance
-  async function persist(overrides: Partial<Parameters<typeof updateAppearance>[0]> = {}) {
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const saveVersion = useRef(0)
+  async function persist(overrides: Partial<AppearancePreferences> = {}) {
+    const version = ++saveVersion.current
+    setSaveState('saving')
     try {
-      await updateAppearance({ theme, skin, font, primaryTheme, density, radius, shadow, animations, ...overrides })
+      await savePreferences({ theme, skin, font, primaryTheme, density, radius, shadow, animations, ...overrides })
+      if (saveVersion.current === version) setSaveState('saved')
     } catch {
-      // Local appearance remains active; persistence can retry on the next change.
+      // Local appearance stays active, with an explicit retry for the platform account.
+      if (saveVersion.current === version) setSaveState('error')
     }
   }
 
@@ -51,7 +75,7 @@ export function AppearanceSettings() {
       <div className="appearance-settings-heading">{label}</div>
       <div className="appearance-option-row" role="radiogroup" aria-label={label}>
         {options.map((option) => <label key={option.value} className={`appearance-choice${value === option.value ? ' is-selected' : ''}`}>
-          <input className="appearance-choice-input" type="radio" name={`appearance-${key}`} value={option.value} checked={value === option.value}
+          <input className="appearance-choice-input" type="radio" name={`${controlId}-appearance-${key}`} value={option.value} checked={value === option.value}
             onChange={() => { select(option.value); void persist({ [key]: option.value }) }} />
           <span>{option.label}</span>
         </label>)}
@@ -68,25 +92,27 @@ export function AppearanceSettings() {
     <div className="appearance-settings-group">
       <div className="appearance-settings-heading">UI Animations</div>
       <div className="appearance-option-row">
-        <label className={`appearance-choice${animations ? ' is-selected' : ''}`}><input className="appearance-choice-input" type="radio" name="appearance-animations" checked={animations} onChange={() => { appearance.setAnimations(true); void persist({ animations: true }) }} /><span>On</span></label>
-        <label className={`appearance-choice${!animations ? ' is-selected' : ''}`}><input className="appearance-choice-input" type="radio" name="appearance-animations" checked={!animations} onChange={() => { appearance.setAnimations(false); void persist({ animations: false }) }} /><span>Off</span></label>
+        <label className={`appearance-choice${animations ? ' is-selected' : ''}`}><input className="appearance-choice-input" type="radio" name={`${controlId}-appearance-animations`} checked={animations} onChange={() => { appearance.setAnimations(true); void persist({ animations: true }) }} /><span>On</span></label>
+        <label className={`appearance-choice${!animations ? ' is-selected' : ''}`}><input className="appearance-choice-input" type="radio" name={`${controlId}-appearance-animations`} checked={!animations} onChange={() => { appearance.setAnimations(false); void persist({ animations: false }) }} /><span>Off</span></label>
       </div>
     </div>
     <div className="appearance-settings-group">
       <div className="appearance-settings-heading">Interface Style</div>
       <div className="appearance-skin-grid" role="radiogroup" aria-label="Interface style">
         {SKIN_OPTIONS.map((option) => <label key={option.value} className={`appearance-skin-card${skin === option.value ? ' is-selected' : ''}`}>
-          <input type="radio" name="appearance-skin" value={option.value} checked={skin === option.value}
+          <input type="radio" name={`${controlId}-appearance-skin`} value={option.value} checked={skin === option.value}
             onChange={() => { appearance.setSkin(option.value); void persist({ skin: option.value }) }} />
           <span className="appearance-skin-title">{option.label}</span><span className="appearance-skin-description">{option.description}</span>
         </label>)}
       </div>
     </div>
     <div className="appearance-settings-group">
-      <label className="appearance-settings-heading" htmlFor="appearance-font">Font Family</label>
+      <label className="appearance-settings-heading" htmlFor={`${controlId}-appearance-font`}>Font Family</label>
       <UiSelect
         triggerClassName="desktop-select"
+        id={`${controlId}-appearance-font`}
         aria-label="Font Family"
+        menuZIndex={menuZIndex}
         value={font}
         options={FONT_OPTIONS}
         onChange={(nextValue) => {
@@ -96,9 +122,9 @@ export function AppearanceSettings() {
         }}
       />
     </div>
-    {session ? <div className="appearance-settings-group">
+    {notificationToneKey ? <div className="appearance-settings-group">
       <div className="appearance-settings-heading">Notification sound</div>
-      <UiSelect aria-label="Notification sound" triggerClassName="desktop-select" searchable={false}
+      <UiSelect aria-label="Notification sound" triggerClassName="desktop-select" searchable={false} menuZIndex={menuZIndex}
         value={notificationTone}
         options={[
           { value: 'off', label: 'Off' },
@@ -116,10 +142,15 @@ export function AppearanceSettings() {
           }
         }} />
     </div> : null}
-    <div className="appearance-settings-actions"><button type="button" className="desktop-btn" onClick={() => {
+    <div className="appearance-settings-actions">
+      {showSaveStatus && <span className="appearance-save-state" role="status">
+        {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Saved to your account' : saveState === 'error' ? 'Could not save. Changes are local until retried.' : 'Changes apply immediately and save to your account.'}
+      </span>}
+      {showSaveStatus && saveState === 'error' && <UiButton onClick={() => void persist()}>Retry save</UiButton>}
+      <UiButton onClick={() => {
         appearance.resetAppearance()
         void persist({ theme: 'system', skin: 'classic', font: 'roboto-condensed', primaryTheme: 'blue', density: 'comfortable', radius: 'medium', shadow: 'soft', animations: true })
-      }}>Reset to Default</button>
+      }}>Reset to Default</UiButton>
     </div>
   </section>
 }

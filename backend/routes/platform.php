@@ -28,6 +28,7 @@ Route::prefix('platform')->group(function () {
             Route::get('/me', [PlatformAuthController::class, 'me']);
             Route::post('/mfa/confirm', [PlatformAuthController::class, 'confirmMfa'])->middleware('throttle:platform-mfa');
             Route::patch('/profile', [PlatformAuthController::class, 'updateProfile']);
+            Route::patch('/appearance', [PlatformAuthController::class, 'updateAppearance']);
             Route::post('/logout', [PlatformAuthController::class, 'logout']);
             Route::post('/change-password', [PlatformAuthController::class, 'changePassword']);
             Route::get('/sessions', [PlatformAuthController::class, 'sessions']);
@@ -98,7 +99,7 @@ Route::prefix('platform')->group(function () {
         Route::get('/features', [PlatformPlanController::class, 'catalog'])
             ->middleware('platform.can:platform.features.view');
         Route::post('/plans', [PlatformPlanController::class, 'store'])
-            ->middleware('platform.can:platform.plans.create');
+            ->middleware(['platform.can:platform.plans.create', 'platform.recent-mfa']);
         Route::get('/plans/{planUlid}', [PlatformPlanController::class, 'show'])
             ->middleware('platform.can:platform.plans.view');
         Route::patch('/plans/{planUlid}', [PlatformPlanController::class, 'update'])

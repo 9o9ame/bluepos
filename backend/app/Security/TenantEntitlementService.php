@@ -60,6 +60,11 @@ class TenantEntitlementService
             return false;
         }
 
+        // Email is included with every operational subscription; provider, role and quota checks still apply.
+        if (FeatureCatalogue::alwaysIncluded($feature)) {
+            return true;
+        }
+
         $override = TenantFeatureOverride::query()
             ->where('tenant_id', $tenant->id)
             ->where('feature_key', $feature)

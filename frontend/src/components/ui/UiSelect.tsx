@@ -11,7 +11,7 @@ import {
   type MouseEventHandler,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { UI_LAYER } from './uiLayers'
+import { useDropdownLayer } from './UiOverlayContext'
 import { popupGeometry } from './popupGeometry'
 import './UiSelect.css'
 
@@ -94,7 +94,7 @@ export function UiSelect({
   onKeyDown,
   onMouseDown,
   triggerProps,
-  menuZIndex = UI_LAYER.dropdown,
+  menuZIndex,
   maxMenuHeight = 240,
   menuColumns,
   menuMinWidth,
@@ -103,6 +103,7 @@ export function UiSelect({
   menuMotion = 'default',
   'aria-label': ariaLabel,
 }: UiSelectProps) {
+  const layer = useDropdownLayer(menuZIndex)
   const listId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -527,7 +528,7 @@ export function UiSelect({
                 left: pos.left,
                 width: pos.width,
                 maxHeight: pos.maxHeight,
-                zIndex: menuZIndex,
+                zIndex: layer,
               }}
             >
               {searchable && !searchInTrigger ? (

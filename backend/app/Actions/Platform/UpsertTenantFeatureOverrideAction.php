@@ -24,6 +24,10 @@ class UpsertTenantFeatureOverrideAction
             ]);
         }
 
+        if (FeatureCatalogue::alwaysIncluded($featureKey)) {
+            throw ValidationException::withMessages(['feature_key' => 'Email / SMTP is included in every plan and cannot be overridden.']);
+        }
+
         $override = TenantFeatureOverride::query()->updateOrCreate(
             ['tenant_id' => $tenant->id, 'feature_key' => $featureKey],
             [

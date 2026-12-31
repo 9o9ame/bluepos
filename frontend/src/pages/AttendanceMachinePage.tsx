@@ -102,6 +102,16 @@ export function AttendanceMachinePage(){
       </div>
     </div>
     <p className="text-[12px] text-[var(--ui-text-muted)]">Selected branch: {session?.branch.name}. Configure machines, verify connectivity, map employees and receive attendance. No fingerprint or face template is uploaded.</p>
+    {canManage&&<div className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3 text-[12px]">
+      <h2 className="font-semibold">Quick setup</h2>
+      <ol className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <li><strong>1. Add Device</strong><br/>Enter the machine name, LAN address and credentials. Choose local network or cloud push.</li>
+        <li><strong>2. Connect</strong><br/>Test Connection locally, or open Cloud Push Setup on a properly configured HTTPS host.</li>
+        <li><strong>3. Map Employee</strong><br/>Match each machine employee ID to an existing BluePOS employee.</li>
+        <li><strong>4. Verify attendance</strong><br/>Scan on the machine. Use Local Attendance Sync or refresh cloud events, then verify the actual employee and time.</li>
+      </ol>
+      {!selectedDevice&&<UiButton className="mt-2" variant="primary" onClick={()=>edit()}>Add first device</UiButton>}
+    </div>}
     {notice&&<p role="status" className="text-[12px]">{notice}</p>}
     {error&&<p role="alert" className="text-[12px] text-[var(--ui-danger)]">{error}</p>}
     <h2 className="text-[13px] font-semibold">Device Configuration</h2>

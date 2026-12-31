@@ -1,3 +1,5 @@
+import type { AppearancePreferences } from './auth'
+
 export type PlatformUser = {
   ulid: string
   name: string
@@ -9,6 +11,7 @@ export type PlatformUser = {
   last_seen_at?: string | null
   last_mfa_verified_at: string | null
   permissions: string[]
+  appearance?: AppearancePreferences
   mfa?: { method: string; enabled: boolean }
   roles?: Array<{ ulid: string; code: string; name: string }>
   temporary_password?: string | null

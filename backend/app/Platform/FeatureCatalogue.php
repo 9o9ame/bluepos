@@ -65,7 +65,7 @@ final class FeatureCatalogue
             [self::MULTI_WAREHOUSE, 'Multi warehouse', 'organization', null],
             [self::BARCODE_PRINTING, 'Barcode printing', 'catalog', null],
             ['service_ai', 'AI integration', 'integrations', 'Platform configured; requires user permission and global activation.'],
-            ['service_email', 'Email / SMTP', 'integrations', 'Platform configured; adapter activation required.'],
+            ['service_email', 'Email / SMTP', 'integrations', 'Included in every active plan; provider and user permission required.'],
             ['service_sms', 'SMS', 'integrations', 'Platform configured; adapter activation required.'],
             ['service_realtime', 'Realtime', 'integrations', 'Platform configured; adapter activation required.'],
             ['service_whatsapp', 'WhatsApp Business', 'integrations', 'Requires separate tenant sender setup.'],
@@ -80,6 +80,11 @@ final class FeatureCatalogue
     public static function keys(): array
     {
         return array_map(static fn (array $row): string => $row[0], self::definitions());
+    }
+
+    public static function alwaysIncluded(string $key): bool
+    {
+        return $key === 'service_email';
     }
 
     public static function isValid(string $key): bool

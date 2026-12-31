@@ -24,6 +24,8 @@ class StorePlanRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:2000'],
             'status' => ['sometimes', Rule::enum(PlanStatus::class)],
             'billing_interval' => ['nullable', 'string', 'max:32'],
+            'features' => ['sometimes', 'array'],
+            'features.*' => ['boolean'],
         ];
     }
 }

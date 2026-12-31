@@ -1,4 +1,5 @@
 import { apiFetch, resetCsrf } from './client'
+import type { AppearancePreferences } from '../types/auth'
 
 export type TenantImportResult = {
   ulid: string
@@ -329,6 +330,12 @@ export function upsertTenantFeature(
   })
 }
 
+export function clearTenantFeature(tenantUlid: string, featureKey: string, reason: string): Promise<unknown> {
+  return apiFetch(`/api/platform/tenants/${tenantUlid}/features/${featureKey}`, {
+    method: 'DELETE', body: JSON.stringify({ reason }),
+  })
+}
+
 export function upsertTenantLimit(
   tenantUlid: string,
   limitKey: string,
@@ -349,7 +356,7 @@ export function fetchPlatformPlan(ulid: string): Promise<PlatformPlan> {
   return apiFetch<PlatformPlan>(`/api/platform/plans/${ulid}`)
 }
 
-export function createPlatformPlan(input: { code: string; name: string; description?: string }): Promise<PlatformPlan> {
+export function createPlatformPlan(input: { code: string; name: string; description?: string; features?: Record<string, boolean> }): Promise<PlatformPlan> {
   return apiFetch<PlatformPlan>('/api/platform/plans', {
     method: 'POST',
     body: JSON.stringify(input),
@@ -378,7 +385,7 @@ export function syncPlanLimits(ulid: string, limits: Record<string, number | nul
 }
 
 export function fetchFeatureCatalog(): Promise<{
-  features: Array<{ key: string; name: string; module: string; description: string | null }>
+  features: Array<{ key: string; name: string; module: string; description: string | null; always_included?: boolean }>
 }> {
   return apiFetch('/api/platform/features')
 }
@@ -506,6 +513,10 @@ export function updatePlatformProfile(input: {
     method: 'PATCH',
     body: JSON.stringify(input),
   })
+}
+
+export function updatePlatformAppearance(input: AppearancePreferences): Promise<{ appearance: AppearancePreferences }> {
+  return apiFetch('/api/platform/auth/appearance', { method: 'PATCH', body: JSON.stringify(input), busy: 'none' })
 }
 
 export function fetchPlatformSessions(): Promise<PlatformSession[]> {
