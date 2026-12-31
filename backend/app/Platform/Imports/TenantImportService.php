@@ -60,21 +60,35 @@ final class TenantImportService
         });
         $replay = $batch->status === 'completed';
         if (! $replay) {
-            // Queue workers process the source in increasing source-row order.
-            // The last committed source row is a durable cursor; the row transaction
-            // below still independently rejects duplicate source rows.
-            $cursor = $background
-                ? (int) (TenantImportRow::query()->where('import_id', $batch->id)->max('source_row') ?? 0)
-                : 0;
-            $processed = $background ? [] : array_fill_keys(
+            // A fingerprint owns its *original* warehouse for its entire
+            // lifetime, including interrupted synchronous or async imports.
+            $warehouse = $batch->warehouse_id
+                ? Warehouse::query()->forTenant($tenant->id)->findOrFail($batch->warehouse_id)
+                : null;
+            if ($warehouse && ($warehouse->status !== WarehouseStatus::Active
+                || ! Branch::query()->forTenant($tenant->id)->whereKey($warehouse->branch_id)
+                    ->where('status', 'active')->exists())) {
+                throw ValidationException::withMessages(['warehouse_ulid' => 'Original import warehouse and branch must remain active.']);
+            }
+
+            // Existing source rows are durable checkpoints, not necessarily a
+            // contiguous prefix (e.g. an older interrupted/concurrent import).
+            // The parser caps the entire source at 10,000 rows; only read checkpoint
+            // numbers, then choose at most one chunk, without copying every pending
+            // row or skipping holes behind a high source-row number.
+            $processed = array_fill_keys(
                 TenantImportRow::query()->where('import_id', $batch->id)->pluck('source_row')->all(), true
             );
-            $pending = array_values(array_filter($parsed['rows'], fn ($row) =>
-                $background ? $row['row'] > $cursor : ! isset($processed[$row['row']])));
-
-            // Keep platform imports safely below typical reverse-proxy/FPM request budgets.
-            // Each row commits independently; re-uploading the same source resumes progress.
-            $chunk = array_slice($pending, 0, $background ? 120 : 20);
+            $chunk = [];
+            $limit = $background ? 120 : 20;
+            foreach ($parsed['rows'] as $row) {
+                if (! isset($processed[$row['row']])) {
+                    $chunk[] = $row;
+                }
+                if (count($chunk) >= $limit) {
+                    break;
+                }
+            }
             $requestStartedAt = microtime(true);
             $importer = $parsed['format'] === 'accounts'
                 ? new AccountsImporter($tenant, app(PartyLeafAccountSync::class)) : new ProductsImporter($tenant, $warehouse, $chunk, $actor);

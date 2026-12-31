@@ -111,7 +111,7 @@ final class ProductsImporter
         // This check runs under TenantImportService's tenant row lock, including
         // records created by an earlier row or a concurrent import.
         if (Product::query()->forTenant($this->tenant->id)
-            ->whereRaw('upper(trim(name)) = ?', [AccountsImporter::normalize($row['name'])])->exists()) {
+            ->whereRaw(AccountsImporter::NAME_MATCH_SQL, [$row['name']])->exists()) {
             return ['outcome' => 'skipped', 'warnings' => [
                 'Product name already exists in this tenant; new CODE, prices and opening stock were not imported.',
             ], 'stock' => 'skipped'];

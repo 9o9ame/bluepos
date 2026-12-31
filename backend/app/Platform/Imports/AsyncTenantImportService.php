@@ -14,6 +14,7 @@ use App\Models\Warehouse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -49,8 +50,7 @@ final class AsyncTenantImportService
             Tenant::query()->whereKey($tenant->id)->lockForUpdate()->firstOrFail();
             $existing = TenantImport::query()->where('tenant_id', $tenant->id)
                 ->where('fingerprint', $parsed['fingerprint'])->lockForUpdate()->first();
-            if ($existing) return $existing;
-            return TenantImport::query()->create([
+            $batch = $existing ?? TenantImport::query()->create([
                 'tenant_id' => $tenant->id,
                 'platform_user_id' => $actor->id,
                 'warehouse_id' => $parsed['format'] === 'products' ? $warehouse?->id : null,
@@ -60,19 +60,37 @@ final class AsyncTenantImportService
                 'status' => 'processing',
                 'total_rows' => count($parsed['rows']),
             ]);
-        });
 
-        if ($batch->status !== 'completed') {
+            if ($batch->status === 'completed') {
+                return $batch;
+            }
+
+            // Publish a complete staged file atomically while holding the
+            // tenant/batch lock. A running worker may read the old complete
+            // file or the new complete file, never a partially written retry.
+            // Re-upload restores a previously missing/damaged staged source.
             $path = 'platform-imports/'.$tenant->ulid.'/'.$batch->ulid.'.json';
-            // A concurrent retry must never truncate a file being read by a worker.
-            if (! Storage::disk('local')->exists($path)
-                && ! Storage::disk('local')->put($path, json_encode($parsed, JSON_THROW_ON_ERROR))) {
-                throw new ApiException('IMPORT_STORAGE_FAILED', 'Cannot securely stage the source file.', 500);
+            $temp = $path.'.'.Str::uuid().'.tmp';
+            $disk = Storage::disk('local');
+            try {
+                if (! $disk->put($temp, json_encode($parsed, JSON_THROW_ON_ERROR))
+                    || ! $disk->move($temp, $path)) {
+                    throw new ApiException('IMPORT_STORAGE_FAILED', 'Cannot securely stage the source file.', 500);
+                }
+            } finally {
+                if ($disk->exists($temp)) {
+                    $disk->delete($temp);
+                }
             }
             $batch->source_path = $path;
             $batch->total_rows = count($parsed['rows']);
             $batch->last_error = null;
             $batch->save();
+
+            return $batch;
+        });
+
+        if ($batch->status !== 'completed') {
             ProcessTenantImport::dispatch($batch->id)->onQueue('imports');
         }
 
@@ -82,12 +100,34 @@ final class AsyncTenantImportService
     public function process(int $batchId, TenantImportService $importer): void
     {
         $batch = TenantImport::query()->findOrFail($batchId);
-        if ($batch->status === 'completed') return;
+        if ($batch->status === 'completed') {
+            // Another processing path (including the synchronous compatibility
+            // endpoint) may have finalized the same batch before this job ran.
+            if ($batch->source_path) {
+                Storage::disk('local')->delete($batch->source_path);
+            }
+
+            return;
+        }
         if (! $batch->source_path || ! Storage::disk('local')->exists($batch->source_path)) {
             throw new ApiException('IMPORT_SOURCE_MISSING',
                 'Private staged source is unavailable; re-upload identical file to resume.', 409);
         }
-        $parsed = json_decode(Storage::disk('local')->get($batch->source_path), true, 512, JSON_THROW_ON_ERROR);
+        try {
+            $parsed = json_decode(Storage::disk('local')->get($batch->source_path), true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            throw new ApiException('IMPORT_SOURCE_INVALID',
+                'Private staged source is damaged; re-upload identical file to resume.', 409);
+        }
+        // Never let a damaged or mismatched staged file change the original
+        // fingerprint, create a different batch or import altered rows.
+        if (($parsed['format'] ?? null) !== $batch->format
+            || ! is_array($parsed['rows'] ?? null)
+            || ! hash_equals($batch->fingerprint, WorkbookParser::fingerprint($batch->format, $parsed['rows']))
+            || ($parsed['fingerprint'] ?? null) !== $batch->fingerprint) {
+            throw new ApiException('IMPORT_SOURCE_INVALID',
+                'Private staged source is damaged; re-upload identical file to resume.', 409);
+        }
         $tenant = Tenant::query()->findOrFail($batch->tenant_id);
         $actor = PlatformUser::query()->findOrFail($batch->platform_user_id);
         $warehouse = $batch->warehouse_id
@@ -117,15 +157,23 @@ final class AsyncTenantImportService
             throw new ApiException('NOT_FOUND', 'Import not found.', 404);
         }
         $query = TenantImportRow::query()->where('import_id', $batch->id);
-        $counts = (clone $query)->selectRaw('outcome, count(*) as row_count')
-            ->groupBy('outcome')->pluck('row_count', 'outcome');
-        $stockCounts = (clone $query)->selectRaw("result->>'stock' as stock_outcome, count(*) as row_count")
-            ->groupByRaw("result->>'stock'")->pluck('row_count', 'stock_outcome');
-        $stock = [
-            'posted' => (int) ($stockCounts['posted'] ?? 0),
-            'skipped' => (int) ($stockCounts['skipped'] ?? 0),
-            'zero' => (int) ($stockCounts['zero'] ?? 0),
-        ];
+        $counts = array_fill_keys(['created', 'updated', 'reused', 'skipped', 'failed'], 0);
+        $stock = ['posted' => 0, 'skipped' => 0, 'zero' => 0];
+        $processed = 0;
+        // One snapshot/scan for every counter keeps polled totals consistent
+        // and avoids multiple full-batch aggregation queries every few seconds.
+        $groups = (clone $query)->selectRaw("outcome, result->>'stock' as stock_outcome, count(*) as row_count")
+            ->groupBy('outcome')->groupByRaw("result->>'stock'")->get();
+        foreach ($groups as $group) {
+            $count = (int) $group->row_count;
+            $processed += $count;
+            if (isset($counts[$group->outcome])) {
+                $counts[$group->outcome] += $count;
+            }
+            if (isset($stock[$group->stock_outcome])) {
+                $stock[$group->stock_outcome] += $count;
+            }
+        }
         $warnings = [];
         foreach ((clone $query)->orderByDesc('source_row')->limit(15)->get(['result']) as $row) {
             $result = $row->result ?? [];
@@ -142,9 +190,9 @@ final class AsyncTenantImportService
         return [
             'ulid' => $batch->ulid, 'tenant_ulid' => $tenant->ulid,
             'format' => $batch->format, 'status' => $batch->status,
-            'processed' => (int) (clone $query)->count(),
+            'processed' => $processed,
             'total' => (int) ($batch->total_rows ?? ($batch->status === 'completed'
-                ? (clone $query)->count() : 0)),
+                ? $processed : 0)),
             'replayed' => $batch->status === 'completed',
             'attention_required' => $batch->last_error !== null,
             'worker_message' => $batch->last_error,

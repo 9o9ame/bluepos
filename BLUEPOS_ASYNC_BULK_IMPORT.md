@@ -1,6 +1,14 @@
 # BluePOS Async Bulk Import — Implementation and Deployment
 
-**Branch:** `feature/administration`. **Status:** Source implementation in GitHub; local tests, migration and queue deployment NOT yet run. **Never deploy directly to production without focused test DB validation.**
+**Branch:** `feature/administration`. **Status:** Safer bounded source processing and indexed duplicate-name checks implemented; real production queue availability/performance and 100k-row support remain unverified. **Never deploy directly to production without focused test DB validation.**
+
+## 2026-12-31 import safety and bounded progress
+
+- PostgreSQL tenant + normalized name expression indexes on four existing tables eliminate the unindexed per-row normalized name scan. The checks normalize runs of PostgreSQL whitespace and trim before applying database-collation uppercase to both stored/source values. Existing same-code identities, prior outcomes, prices, stock and historical duplicates are retained. These indexes are **non-unique**; no tables or business data are added/rewritten. Index creation can lock writes on large tables; choose an appropriate maintenance window for approved production migration.
+- Stage to a private temporary file and atomically publish it under the tenant/batch lock; a same-source retry replaces a damaged/missing staged file without rewriting existing row outcomes. Worker verifies the canonical original fingerprint before writing any rows.
+- Resume by actual persisted source-row checkpoints (bounded current 10,000-row maximum), not the highest source number. Close gaps from interrupted/legacy imports. Same fingerprint preserves original warehouse even via the synchronous compatibility route; do not alter existing opening stock.
+- One grouped query for progress/outcome/stock counters replaces separate aggregate scans; counters use the same snapshot. Added existing PostgreSQL CI gate for the entire import feature suite, including these regressions.
+- This change **does not** increase XLSX/CSV row limits, bypass posting actions, or promise end-to-end throughput. Test a representative 4,477-row import with the queue worker on a disposable database before production release.
 
 ## Implemented
 
@@ -8,15 +16,15 @@
 - `GET /api/platform/tenants/{tenantUlid}/imports/active`: last ongoing batch for the authenticated authorized platform user.
 - `GET /api/platform/tenants/{tenantUlid}/imports/{importUlid}`: tenant-scoped read-only aggregated progress. Exposes only ULID, counters, limited recent warnings; does not return all rows or SQL/internal IDs.
 - Background queue `ProcessTenantImport` on dedicated `imports` queue, serialized by overlapping lock; 120 rows/40s bounded service execution, then schedules another job if incomplete.
-- Existing `TenantImportService` retains row-level locks, canonical product/party matching, append-only stock movement posting, double-entry protections, validation and source-row checkpoint idempotency. Background path skips expensive all-history response and resumes from last committed source row; per-file duplicate/conflict checks staged once.
+- Existing `TenantImportService` retains row-level locks, canonical product/party matching, append-only stock movement posting, double-entry protections, validation and source-row checkpoint idempotency. Background path skips expensive all-history response and resumes from persisted source-row checkpoints; per-file duplicate/conflict checks staged once.
 - New React UI uploads one time and polls status. Closing the modal no longer stops background work; reopen to reconnect to active batch.
 - Non-destructive additive migration: `platform_tenant_imports.source_path` (nullable string), `total_rows` (nullable unsigned integer), `last_error` (nullable string). `down()` reverses only these added columns.
 - Focused tests added to `PlatformTenantImportTest.php` for queue dispatch, worker completion, same-file replay, warehouse stock exactly once, tenant isolation, PII-safe failed-worker recovery and refusal to run with a synchronous queue.
 
 ## Duplicate-name import protection (2026-11-06)
 
-- Before creating a new **product**, skip a source row when the selected tenant already contains a product with the same trimmed/case-insensitive name, even when the CODE differs. No price or opening stock is posted for the skipped row.
-- Before creating an **account, supplier or customer**, skip a source row when any account/party category in the selected tenant already contains the same trimmed/case-insensitive name, even if the source CODE differs. Existing party and ledger records remain unchanged.
+- Before creating a new **product**, skip a source row when the selected tenant already contains a product with the same whitespace-normalized/case-insensitive name, even when the CODE differs. No price or opening stock is posted for the skipped row.
+- Before creating an **account, supplier or customer**, skip a source row when any account/party category in the selected tenant already contains the same whitespace-normalized/case-insensitive name, even if the source CODE differs. Existing party and ledger records remain unchanged.
 - Exact existing source CODE identities retain the original read-only `reused` outcome (no mutations); name collisions with *different* codes are counted as `skipped` and receive a descriptive warning. This policy may intentionally skip legitimate same-name but distinct items; review skipped rows after import.
 - No tenant-global unique-name constraint or destructive rename/deduplication migration was added. Focused regression test candidates cover duplicate product names, stock/price immutability, duplicate account names across party categories, tenant isolation and mixed unique rows.
 - GitHub connector cannot execute PHP tests. Run updated `PlatformTenantImportTest.php` on `bluepos_test` before approval or production deployment.
@@ -38,9 +46,10 @@
 
 ## Focused validation
 
-From `backend`, only on `bluepos_test`:
+From PowerShell, only on the isolated `bluepos_test`:
 
 ```powershell
+cd C:\laragon\www\bluepos\backend
 $env:APP_ENV = 'testing'
 $env:DB_DATABASE = 'bluepos_test'
 try {
@@ -52,7 +61,7 @@ try {
 }
 ```
 
-The migrate command is additive and test-DB only, **never run it against `bluepos_dev` by mistake**. For production use an approved migration/release procedure instead. Frontend: `npm run typecheck`, `npx vite build`. Browser/staging: stage, poll, close/reopen, reload same source, compare warehouse stock and product counts.
+The migrate command is additive and test-DB only, **never run it against `bluepos_dev` by mistake**. For production use an approved migration/release procedure instead. Frontend local checks: `cd C:\laragon\www\bluepos\frontend` then `npm run typecheck`; run the full build at deployment. Browser/staging: stage, poll, close/reopen, reload same source, compare warehouse stock and product counts.
 
 ## Remaining scalability work — NOT IMPLEMENTED
 

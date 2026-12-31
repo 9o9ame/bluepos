@@ -1,3 +1,11 @@
+## 2026-12-31 — Bulk import checkpoint, warehouse and duplicate lookup hardening
+
+- Continued existing Administration bulk import processing while Service Integrations/Attendance UI is on hold. New non-unique normalized-name lookup indexes on existing product/account/customer/supplier tables; no new tables, rows merged, stock/journal shortcuts or historical data changes.
+- Atomic private staging with source-fingerprint verification; recover identical re-upload after damaged source, resume actual sparse checkpoints, preserve original warehouse, aggregate progress counters with one grouped query. Added the import feature test suite to PostgreSQL CI.
+- See [import safety, deployment and remaining scalability](BLUEPOS_ASYNC_BULK_IMPORT.md). Retains the 10,000-row source limits; real worker/production throughput, 100k support and deployment remain unverified.
+
+---
+
 ## 2026-12-30 — Dark mode and responsive layout hardening
 
 - Audited tenant and platform entry layouts; fixed shared dropdown viewport geometry and scroll, standard modal footer wrapping, dark-mode selected-state contrast, platform compact rail and legacy table containment, Purchase list filters, Product Tabular View, Stock Taking and Attendance mapping layout. Preserved approved POS geometry and business logic.

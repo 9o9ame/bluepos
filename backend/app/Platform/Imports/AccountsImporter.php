@@ -11,6 +11,11 @@ use App\Models\Tenant;
 
 final class AccountsImporter
 {
+    // Keep the PostgreSQL expression identical to the non-unique import
+    // lookup indexes. Normalize both operands in the DB so whitespace and
+    // case folding are consistent with each other.
+    public const NAME_MATCH_SQL = "upper(btrim(regexp_replace(name, '[[:space:]]+', ' ', 'g'))) = upper(btrim(regexp_replace(?, '[[:space:]]+', ' ', 'g')))";
+
     private array $types;
 
     public function __construct(private readonly Tenant $tenant, private readonly PartyLeafAccountSync $leaf)
@@ -70,10 +75,9 @@ final class AccountsImporter
         // The requested import policy is name-safe even if the source has a
         // different CODE. Check all party types and ledger accounts, including
         // parties imported in earlier rows. Never merge or change an existing name.
-        $name = self::normalize($row['name']);
         foreach ([Account::class, Supplier::class, Customer::class] as $candidate) {
             if ($candidate::query()->forTenant($this->tenant->id)
-                ->whereRaw('upper(trim(name)) = ?', [$name])->exists()) {
+                ->whereRaw(self::NAME_MATCH_SQL, [$row['name']])->exists()) {
                 return ['outcome' => 'skipped', 'warnings' => [
                     'Account/party name already exists in this tenant; new CODE and ledger records were not imported.',
                 ]];

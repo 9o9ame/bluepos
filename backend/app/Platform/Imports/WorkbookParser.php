@@ -182,9 +182,15 @@ final class WorkbookParser
         return $this->hierarchicalAccounts($matrix);
     }
 
+    public static function fingerprint(string $format, array $rows): string
+    {
+        // Retain v1 identity across XLSX/CSV/PDF and existing imports.
+        return hash('sha256', 'bluepos-legacy-v1:'.$format.':'.json_encode($rows, JSON_THROW_ON_ERROR));
+    }
+
     private function result(string $format, array $rows): array
     {
         return ['format' => $format, 'rows' => $rows,
-            'fingerprint' => hash('sha256', 'bluepos-legacy-v1:'.$format.':'.json_encode($rows, JSON_THROW_ON_ERROR))];
+            'fingerprint' => self::fingerprint($format, $rows)];
     }
 }

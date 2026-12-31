@@ -7,6 +7,13 @@ on:
       - 'backend/app/Http/Controllers/Api/Reports/**'
       - 'backend/app/Accounting/**'
       - 'backend/app/Platform/**'
+      - 'backend/app/Jobs/ProcessTenantImport.php'
+      - 'backend/app/Http/Controllers/Platform/TenantImportController.php'
+      - 'backend/app/Http/Requests/Platform/TenantImportRequest.php'
+      - 'backend/app/Models/Platform/TenantImport*.php'
+      - 'backend/app/Support/SimpleXlsx.php'
+      - 'backend/database/migrations/*tenant_import*.php'
+      - 'backend/tests/Feature/PlatformTenantImportTest.php'
       - 'backend/app/Attendance/**'
       - 'backend/tests/Feature/AttendanceMachineTest.php'
       - 'tools/attendance-gateway/**'
@@ -82,6 +89,8 @@ jobs:
           cp .env.example .env
           php artisan key:generate --force
           php artisan migrate --env=testing --force
+      - name: Bulk import progress, replay and tenant isolation regression
+        run: php artisan test tests/Feature/PlatformTenantImportTest.php
       - name: Attendance setup and sync regression
         run: php artisan test tests/Feature/AttendanceMachineTest.php
       - name: Focused reports regression on bluepos_test

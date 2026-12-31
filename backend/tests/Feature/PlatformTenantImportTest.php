@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Accounting\PartyLeafAccountSync;
+use App\Exceptions\ApiException;
 use App\Jobs\ProcessTenantImport;
 use App\Platform\Imports\AsyncTenantImportService;
 use App\Platform\Imports\TenantImportService;
@@ -361,6 +362,108 @@ class PlatformTenantImportTest extends TestCase
         $this->assertSame(3, Product::query()->forTenant($tenant->id)->count());
     }
 
+    public function test_async_worker_fills_sparse_legacy_checkpoint_gaps_and_keeps_counts_consistent(): void
+    {
+        Storage::fake('local');
+        Queue::fake();
+        config(['queue.default' => 'database']);
+        $tenant = $this->readyTenant('imp-sparse');
+        $this->signInPlatformAdmin('imp-sparse-admin');
+        $rows = [
+            ['1', 'SP1', 'Sparse One', '', 'ACCOUNT PAYABLE', 'VENDORS'],
+            ['2', 'SP2', 'Sparse Two', '', 'ACCOUNT PAYABLE', 'VENDORS'],
+            ['3', 'SP3', 'Sparse Three', '', 'ACCOUNT PAYABLE', 'VENDORS'],
+        ];
+        $route = '/api/platform/tenants/'.$tenant->ulid.'/imports';
+        $batchUlid = $this->post($route.'/async', ['file' => $this->accounts($rows)])
+            ->assertStatus(202)->json('ulid');
+        $batch = TenantImport::query()->where('tenant_id', $tenant->id)->sole();
+        // An older interleaved import already recorded a high source-row
+        // checkpoint. It must not cause the earlier pending rows to disappear.
+        TenantImportRow::query()->create([
+            'import_id' => $batch->id,
+            'source_row' => 4,
+            'source_identity' => 'SP3',
+            'outcome' => 'skipped',
+            'result' => ['source_row' => 4, 'source_code' => 'SP3', 'source_name' => 'Sparse Three',
+                'outcome' => 'skipped', 'warnings' => ['Previous source review.']],
+        ]);
+        app(AsyncTenantImportService::class)->process($batch->id, app(TenantImportService::class));
+        $this->getJson($route.'/'.$batchUlid)->assertOk()
+            ->assertJsonPath('status', 'completed')->assertJsonPath('processed', 3)
+            ->assertJsonPath('total', 3)->assertJsonPath('created', 2)
+            ->assertJsonPath('skipped', 1)->assertJsonPath('warnings.0.message', 'Previous source review.');
+        $this->assertSame([2, 3, 4], TenantImportRow::query()->where('import_id', $batch->id)
+            ->orderBy('source_row')->pluck('source_row')->map(fn ($n) => (int) $n)->all());
+        $this->assertSame(2, Supplier::query()->forTenant($tenant->id)->count());
+        $this->assertSame(0, Supplier::query()->forTenant($tenant->id)->where('code', 'SP3')->count());
+    }
+
+    public function test_async_identical_retry_repairs_staged_file_and_never_imports_altered_rows(): void
+    {
+        Storage::fake('local');
+        Queue::fake();
+        config(['queue.default' => 'database']);
+        $tenant = $this->readyTenant('imp-repair-source');
+        $this->signInPlatformAdmin('imp-repair-source-admin');
+        $route = '/api/platform/tenants/'.$tenant->ulid.'/imports';
+        $batchUlid = $this->post($route.'/async', ['file' => $this->accounts()])
+            ->assertStatus(202)->json('ulid');
+        $batch = TenantImport::query()->where('tenant_id', $tenant->id)->sole();
+        $disk = Storage::disk('local');
+        $original = $disk->get($batch->source_path);
+        $modified = json_decode($original, true, 512, JSON_THROW_ON_ERROR);
+        $modified['rows'][0]['name'] = 'Altered Staged Name';
+        $disk->put($batch->source_path, json_encode($modified, JSON_THROW_ON_ERROR));
+        try {
+            app(AsyncTenantImportService::class)->process($batch->id, app(TenantImportService::class));
+            $this->fail('A mismatched staged source must be rejected before writes.');
+        } catch (ApiException $exception) {
+            $this->assertSame('IMPORT_SOURCE_INVALID', $exception->errorKey);
+        }
+        $this->assertSame(0, Supplier::query()->forTenant($tenant->id)->count());
+        $this->assertSame(0, TenantImportRow::query()->where('import_id', $batch->id)->count());
+        (new ProcessTenantImport($batch->id))->failed(new \RuntimeException('Source damaged'));
+
+        $this->post($route.'/async', ['file' => $this->accounts()])
+            ->assertStatus(202)->assertJsonPath('ulid', $batchUlid)
+            ->assertJsonPath('attention_required', false);
+        $this->assertSame($original, $disk->get($batch->source_path));
+        $this->assertSame([$batch->source_path], $disk->allFiles('platform-imports'));
+        app(AsyncTenantImportService::class)->process($batch->id, app(TenantImportService::class));
+        $this->getJson($route.'/'.$batchUlid)->assertOk()
+            ->assertJsonPath('status', 'completed')->assertJsonPath('created', 1);
+        $this->assertSame('Vendor One', Supplier::query()->forTenant($tenant->id)->sole()->name);
+        $disk->assertMissing($batch->source_path);
+    }
+
+    public function test_incomplete_fingerprint_replays_to_its_original_warehouse(): void
+    {
+        $tenant = $this->readyTenant('imp-original-warehouse');
+        $this->signInPlatformAdmin('imp-original-warehouse-admin');
+        $original = Warehouse::query()->forTenant($tenant->id)->firstOrFail();
+        $other = Warehouse::query()->create([
+            'tenant_id' => $tenant->id, 'branch_id' => $original->branch_id, 'code' => 'ALT',
+            'name' => 'Alternate warehouse', 'status' => 'active', 'is_default' => false,
+        ]);
+        Storage::fake('local');
+        Queue::fake();
+        config(['queue.default' => 'database']);
+        // Stage a batch without processing it; the synchronous compatibility
+        // route must not redirect its opening stock on identical re-upload.
+        $this->post('/api/platform/tenants/'.$tenant->ulid.'/imports/async', [
+            'file' => $this->products(), 'warehouse_ulid' => $original->ulid,
+        ])->assertStatus(202);
+        $this->upload($tenant, $this->products(), $other->ulid)->assertOk()
+            ->assertJsonPath('status', 'completed')->assertJsonPath('stock.posted', 1);
+        $this->assertSame((int) $original->id, (int) StockMovement::query()->forTenant($tenant->id)->sole()->warehouse_id);
+        $this->assertSame(0, StockMovement::query()->forTenant($tenant->id)->where('warehouse_id', $other->id)->count());
+        $batch = TenantImport::query()->where('tenant_id', $tenant->id)->sole();
+        app(AsyncTenantImportService::class)->process($batch->id, app(TenantImportService::class));
+        Storage::disk('local')->assertMissing($batch->source_path);
+        $this->assertSame(1, StockMovement::query()->forTenant($tenant->id)->count());
+    }
+
     public function test_async_import_status_is_tenant_scoped_and_requires_platform_authorization(): void
     {
         Storage::fake('local');
@@ -419,13 +522,15 @@ class PlatformTenantImportTest extends TestCase
         $this->upload($tenant, $this->products(), $warehouse->ulid)->assertOk()
             ->assertJsonPath('created', 3)->assertJsonPath('stock.posted', 1);
         $original = Product::query()->forTenant($tenant->id)->where('sku', '001234')->firstOrFail();
+        // Legacy whitespace may already exist; no destructive normalization.
+        $original->forceFill(['name' => 'Room   Spray'])->save();
         $price = ProductPrice::query()->where('product_id', $original->id)->where('price_type', 'retail')->firstOrFail()->amount;
         $moves = StockMovement::query()->forTenant($tenant->id)->count();
 
         $source = UploadedFile::fake()->createWithContent('product-names.xlsx', app(SimpleXlsx::class)->write(
             ['ID', 'Disc', 'CODE', 'Description', 'Manufacturer', 'Category', 'U.O.M', 'Cost Price', 'Margin', 'Selling', 'In Stock'],
             [
-                ['1', '', 'NEW-999', '  room spray  ', '', 'AIR FRESHENER', 'EACH', '99', '', '999', '100'],
+                ['1', '', 'NEW-999', '  room  spray  ', '', 'AIR FRESHENER', 'EACH', '99', '', '999', '100'],
                 ['2', '', 'NEW-998', 'New Unique Product', '', 'OTHER', 'EACH', '12', '', '20', '0'],
             ]
         ));
@@ -438,6 +543,9 @@ class PlatformTenantImportTest extends TestCase
         $this->assertSame($moves, StockMovement::query()->forTenant($tenant->id)->count());
         $this->assertSame((string) $price, (string) ProductPrice::query()->where('product_id', $original->id)
             ->where('price_type', 'retail')->firstOrFail()->amount);
+        $other = $this->readyTenant('imp-name-product-isolated');
+        $this->upload($other, $this->products())->assertOk()->assertJsonPath('created', 3);
+        $this->assertSame(3, Product::query()->forTenant($other->id)->count());
     }
 
     public function test_import_skips_existing_account_name_with_different_code_across_party_types(): void
@@ -445,12 +553,12 @@ class PlatformTenantImportTest extends TestCase
         $tenant = $this->readyTenant('imp-name-account');
         $other = $this->readyTenant('imp-name-account-other');
         $this->signInPlatformAdmin('imp-name-account-admin');
-        $this->upload($tenant, $this->accounts([['1', 'V001', 'Vendor One', '', 'ACCOUNT PAYABLE', 'VENDORS']]))
+        $this->upload($tenant, $this->accounts([['1', 'V001', 'Vendor   One', '', 'ACCOUNT PAYABLE', 'VENDORS']]))
             ->assertOk()->assertJsonPath('created', 1);
 
         $source = $this->accounts([
             ['1', 'V777', ' vendor one ', '', 'ACCOUNT PAYABLE', 'VENDORS'],
-            ['2', 'C777', 'VENDOR ONE', '', 'ACCOUNT RECEIVABLE', 'CUSTOMERS'],
+            ['2', 'C777', 'VENDOR   ONE', '', 'ACCOUNT RECEIVABLE', 'CUSTOMERS'],
             ['3', 'A777', 'Vendor One', '', 'EXPENSES', 'ACCOUNTS'],
             ['4', 'V778', 'New Vendor', '', 'ACCOUNT PAYABLE', 'VENDORS'],
         ]);
@@ -463,6 +571,9 @@ class PlatformTenantImportTest extends TestCase
         $this->assertSame(2, Supplier::query()->forTenant($tenant->id)->count());
         $this->assertSame(0, Customer::query()->forTenant($tenant->id)->count());
         $this->assertSame(0, Supplier::query()->forTenant($other->id)->count());
+        $this->upload($other, $this->accounts([['1', 'V777', 'Vendor One', '', 'ACCOUNT PAYABLE', 'VENDORS']]))
+            ->assertOk()->assertJsonPath('created', 1);
+        $this->assertSame(1, Supplier::query()->forTenant($other->id)->count());
     }
 
     private function readyTenant(string $suffix)
