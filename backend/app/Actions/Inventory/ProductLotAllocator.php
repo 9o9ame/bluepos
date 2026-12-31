@@ -116,6 +116,29 @@ final class ProductLotAllocator
             $entries = ($data['lot_general'] ?? false)
                 ? $this->generalReturn($warehouse, $product, $type, $quantity, $data)
                 : $this->linkedReturn($warehouse, $product, $type, $quantity, $data);
+        } elseif (($data['reference_type'] ?? null) === 'inventory_stock_take'
+            && in_array($type, [StockMovementType::AdjustmentIn, StockMovementType::AdjustmentOut, StockMovementType::LotReclassification], true)) {
+            $counted = bcadd((string) $balance->quantity, $quantity, 6);
+            $input = $this->normalizeInventoryInputs($warehouse, $product, $data['lot_inputs'] ?? null, $counted, 'count');
+            if ($input === null) {
+                throw new ApiException('LOT_COUNT_REQUIRED', 'Verify a complete physical count of all lots before posting.', 422);
+            }
+            $entries = $this->applyCount($warehouse, $product, $input);
+        } elseif (in_array($type, [StockMovementType::OpeningBalance, StockMovementType::AdjustmentIn, StockMovementType::AdjustmentOut], true)
+            && in_array($data['reference_type'] ?? null, ['inventory_opening_balance', 'inventory_adjustment'], true)) {
+            $receipt = $type !== StockMovementType::AdjustmentOut;
+            $required = $receipt ? $quantity : bcsub('0', $quantity, 6);
+            $input = $this->normalizeInventoryInputs($warehouse, $product, $data['lot_inputs'] ?? null, $required, $receipt ? 'receipt' : 'existing');
+            if ($input === null) {
+                throw new ApiException('LOT_SELECTION_REQUIRED', 'Verify the actual lot quantities before posting this inventory document.', 422);
+            }
+            $entries = [];
+            foreach ($input['entries'] as $row) {
+                $entry = $receipt ? $this->receipt($warehouse, $product, $row, $row['quantity'])
+                    : $this->change($this->batches((int) $warehouse->tenant_id, $warehouse->id, $product->id)
+                        ->where('ulid', $row['lot_ulid'])->lockForUpdate()->firstOrFail(), bcsub('0', $row['quantity'], 6));
+                $entries[] = [...$entry, 'physical_verified' => true];
+            }
         } else {
             throw new ApiException('LOT_OPERATION_UNSUPPORTED', 'This posting operation requires lot-specific evidence and cannot yet post activated stock.', 422);
         }
@@ -237,6 +260,127 @@ final class ProductLotAllocator
         }
 
         return ['verified' => true, 'warehouse_ulid' => $warehouse->ulid, 'product_ulid' => $product->ulid, 'entries' => $entries];
+    }
+
+    /**
+     * Inventory draft evidence uses the same verified receipt/removal format
+     * as returns, with a complete counted snapshot for stock takes.
+     */
+    public function normalizeInventoryInputs(Warehouse $warehouse, Product $product, ?array $input, string $required, string $mode): ?array
+    {
+        if ($input === null) {
+            return null;
+        }
+        if ($mode !== 'count') {
+            $normalized = $this->normalizeReturnInputs($warehouse, $product, $input, $required, $mode === 'receipt');
+            if ($mode === 'existing') {
+                foreach ($normalized['entries'] as $row) {
+                    $available = (string) $this->batches((int) $warehouse->tenant_id, $warehouse->id, $product->id)
+                        ->where('ulid', $row['lot_ulid'])->value('quantity');
+                    if (bccomp($available, $row['quantity'], 6) < 0) {
+                        throw new ApiException('LOT_INSUFFICIENT_STOCK', 'Selected lot has insufficient remaining stock.', 422);
+                    }
+                }
+            }
+            return $normalized;
+        }
+
+        $balance = StockBalance::query()->forTenant((int) $warehouse->tenant_id)
+            ->where('warehouse_id', $warehouse->id)->where('product_id', $product->id)->first();
+        if (! $balance?->lot_activation_movement_id) {
+            throw new ApiException('LOT_NOT_ACTIVE', 'Lot tracking is not active for this product and warehouse.', 422);
+        }
+        if (! in_array($input['verified'] ?? false, [true, 1, '1', 'yes', 'on', 'true'], true)
+            || ! is_array($input['entries'] ?? null) || count($input['entries']) > 500
+            || (($input['warehouse_ulid'] ?? $warehouse->ulid) !== $warehouse->ulid)
+            || (($input['product_ulid'] ?? $product->ulid) !== $product->ulid)) {
+            throw ValidationException::withMessages(['lot_inputs' => 'Verify a complete physical count in this warehouse.']);
+        }
+
+        $this->assertProjection($balance);
+        $last = StockMovement::query()->forTenant((int) $warehouse->tenant_id)->where('warehouse_id', $warehouse->id)
+            ->where('product_id', $product->id)->orderByDesc('id')->first();
+        if (! $last || $last->ulid !== ($input['expected_last_movement_ulid'] ?? null)
+            || (int) $balance->last_movement_id !== (int) $last->id) {
+            throw new ApiException('LOT_COUNT_STALE', 'Stock moved after this lot count. Refresh and physically recount before posting.', 409);
+        }
+        $existing = $this->batches((int) $warehouse->tenant_id, $warehouse->id, $product->id)->get()->keyBy('ulid');
+        $seen = [];
+        $newIdentities = [];
+        $entries = [];
+        $sum = '0.000000';
+        foreach ($input['entries'] as $row) {
+            $raw = $row['quantity'] ?? null;
+            if (! is_string($raw) || ! preg_match('/^(?:0|[1-9]\d{0,13})(?:\.\d{1,6})?$/D', $raw)) {
+                throw ValidationException::withMessages(['lot_inputs' => 'Enter a non-negative counted quantity for every lot, including explicit zero.']);
+            }
+            $qty = bcadd($raw, '0', 6);
+            $ulid = $row['lot_ulid'] ?? null;
+            if ($ulid !== null) {
+                if (! is_string($ulid) || ! $existing->has($ulid) || isset($seen[$ulid])
+                    || ! empty($row['batch_number']) || ! empty($row['expiry_date'])) {
+                    throw new ApiException('LOT_NOT_AVAILABLE', 'Each counted existing lot must belong to this warehouse and be entered exactly once.', 422);
+                }
+                $seen[$ulid] = true;
+                $entries[] = ['lot_ulid' => $ulid, 'quantity' => $qty];
+            } else {
+                if (bccomp($qty, '0', 6) <= 0) {
+                    throw ValidationException::withMessages(['lot_inputs' => 'A newly discovered physical lot must have a positive count.']);
+                }
+                $identity = $this->identity($product, $row);
+                $key = json_encode($identity, JSON_THROW_ON_ERROR);
+                foreach ($existing as $batch) {
+                    if (($identity['batch_number'] !== null && $identity['batch_number'] === $batch->batch_number)
+                        || ($identity['batch_number'] === $batch->batch_number && $identity['expiry_date'] === $batch->expiry_date?->toDateString())) {
+                        throw new ApiException('LOT_IDENTITY_CONFLICT', 'Use the existing lot row rather than adding it again.', 422);
+                    }
+                }
+                if (isset($newIdentities[$key])) {
+                    throw ValidationException::withMessages(['lot_inputs' => 'Enter every new lot only once.']);
+                }
+                $newIdentities[$key] = true;
+                $entries[] = [...$identity, 'quantity' => $qty];
+            }
+            $sum = bcadd($sum, $qty, 6);
+        }
+        if ($existing->count() !== count($seen) || bccomp($sum, $required, 6) !== 0) {
+            throw new ApiException('LOT_QUANTITY_MISMATCH', 'Count every existing lot explicitly, including zero, and ensure total equals the counted base quantity.', 422);
+        }
+        return ['verified' => true, 'warehouse_ulid' => $warehouse->ulid, 'product_ulid' => $product->ulid,
+            'expected_last_movement_ulid' => $last->ulid, 'entries' => $entries];
+    }
+
+    private function applyCount(Warehouse $warehouse, Product $product, array $input): array
+    {
+        $entries = [];
+        foreach ($input['entries'] as $row) {
+            $counted = $row['quantity'];
+            $before = '0.000000';
+            if (isset($row['lot_ulid'])) {
+                $batch = $this->batches((int) $warehouse->tenant_id, $warehouse->id, $product->id)
+                    ->where('ulid', $row['lot_ulid'])->lockForUpdate()->firstOrFail();
+                $before = (string) $batch->quantity;
+                $entry = $this->change($batch, bcsub($counted, $before, 6));
+            } else {
+                $entry = $this->receipt($warehouse, $product, $row, $counted);
+            }
+            $entries[] = [...$entry, 'physical_verified' => true, 'previous_quantity' => $before, 'counted_quantity' => $counted];
+        }
+        return $entries;
+    }
+
+    /** Draft evidence is scoped; amount or product changes clear old choices. */
+    public function inventoryDraftInputs(Warehouse $warehouse, Product $product, array $data, mixed $line, string $field, string $quantity, string $mode): ?array
+    {
+        $previous = $line && (int) $line->product_id === (int) $product->id
+            && bccomp((string) $line->{$field}, $quantity, 6) === 0 ? $line->lot_inputs : null;
+        // Preserve the saved verification on non-quantity edits, never rebase a
+        // stale physical count implicitly. Posting checks the snapshot again.
+        if (! array_key_exists('lot_inputs', $data)) {
+            return $previous;
+        }
+        $required = $mode === 'existing' ? bcsub('0', $quantity, 6) : $quantity;
+        return $this->normalizeInventoryInputs($warehouse, $product, $data['lot_inputs'], $required, $mode);
     }
 
     /** Original allocation less all immutable posted returns against that exact source. */

@@ -201,6 +201,7 @@ class PostInventoryAdjustmentAction
                     'product' => $product,
                     'movement_type' => $movementType,
                     'quantity' => $delta,
+                    'lot_inputs' => $line->lot_inputs,
                     'unit_cost' => $unitCost,
                     'reference_type' => 'inventory_adjustment',
                     'reference_ulid' => $document->ulid,

@@ -1,3 +1,4 @@
+import type { InventoryLotInput } from '../api/productLots'
 export type StockWarehouseBalance = {
   warehouse: {
     ulid: string
@@ -44,6 +45,7 @@ export type StockBalance = {
 }
 
 export type OpeningBalanceLine = {
+  lot_inputs?: InventoryLotInput | null
   ulid: string
   quantity: string
   unit_cost: string
@@ -54,6 +56,8 @@ export type OpeningBalanceLine = {
     product_number: string
     sku: string | null
     name: string
+    track_batch?: boolean
+    track_expiry?: boolean
     is_active: boolean
   } | null
 }
@@ -76,6 +80,7 @@ export type OpeningBalance = {
 
 
 export type StockTakeLine = {
+  lot_inputs?: InventoryLotInput | null
   ulid: string
   system_quantity: string
   counted_quantity: string
@@ -86,6 +91,8 @@ export type StockTakeLine = {
     product_number: string
     sku: string | null
     name: string
+    track_batch?: boolean
+    track_expiry?: boolean
   } | null
 }
 
@@ -107,6 +114,7 @@ export type StockTake = {
 
 
 export type InventoryAdjustmentLine = {
+  lot_inputs?: InventoryLotInput | null
   ulid: string
   in_stock: string
   qty_plus: string
@@ -120,6 +128,8 @@ export type InventoryAdjustmentLine = {
     product_number: string
     sku: string | null
     name: string
+    track_batch?: boolean
+    track_expiry?: boolean
   } | null
 }
 

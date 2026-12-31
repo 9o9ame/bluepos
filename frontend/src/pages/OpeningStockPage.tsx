@@ -1,3 +1,5 @@
+import { displayQuantity, scaled, type InventoryLotInput } from '../api/productLots'
+import { ReturnLotEditor } from '../features/sales/ReturnLotEditor'
 import { UiDatePicker } from '../components/ui/UiDatePicker'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -57,6 +59,8 @@ export function OpeningStockPage() {
 
   const [productSearch, setProductSearch] = useState('')
   const deferredProductSearch = useDeferredValue(productSearch)
+  const [lotInputs,setLotInputs]=useState<InventoryLotInput|null>(null)
+  const [lotEditorOpen,setLotEditorOpen]=useState(false)
   const [productUlid, setProductUlid] = useState('')
   const [quantity, setQuantity] = useState('')
   const [unitCost, setUnitCost] = useState('')
@@ -97,6 +101,7 @@ export function OpeningStockPage() {
   })
 
   const document = documentQuery.data ?? null
+  const lotProduct=productsQuery.data?.data.find(row=>row.ulid===productUlid)??document?.lines?.find(row=>row.product?.ulid===productUlid)?.product
   const editable = Boolean(document && document.status === 'draft' && canEdit)
 
   useEffect(() => {
@@ -113,6 +118,7 @@ export function OpeningStockPage() {
   }, [newWarehouseUlid, session?.warehouse.ulid])
 
   function clearLineForm() {
+    setLotInputs(null)
     setProductSearch('')
     setProductUlid('')
     setQuantity('')
@@ -123,6 +129,7 @@ export function OpeningStockPage() {
   }
 
   function fillLineForm(line: OpeningBalanceLine) {
+    setLotInputs(line.lot_inputs??null)
     setSelectedLineUlid(line.ulid)
     setProductUlid(line.product?.ulid ?? '')
     setProductSearch(line.product ? `${line.product.product_number} · ${line.product.name}` : '')
@@ -178,6 +185,7 @@ export function OpeningStockPage() {
       const payload = {
         product_ulid: productUlid,
         quantity: quantity.trim(),
+        lot_inputs:lotInputs,
         unit_cost: unitCost.trim(),
         notes: lineNotes.trim() || null,
       }
@@ -467,7 +475,7 @@ export function OpeningStockPage() {
               value={productUlid}
               options={productOptions}
               onChange={(value) => {
-                setProductUlid(value)
+                setLotInputs(null);setProductUlid(value)
                 const product = productsQuery.data?.data.find((row) => row.ulid === value)
                 if (product) setProductSearch(productLabel(product))
                 setLineDirty(true)
@@ -484,7 +492,7 @@ export function OpeningStockPage() {
               value={quantity}
               disabled={!editable}
               onChange={(event) => {
-                setQuantity(event.target.value)
+                setLotInputs(null);setQuantity(event.target.value)
                 setLineDirty(true)
               }}
               placeholder="0.000000"
@@ -516,6 +524,7 @@ export function OpeningStockPage() {
             />
           </label>
           <div className="opening-stock-line-actions">
+            {editable&&(lotProduct?.track_batch||lotProduct?.track_expiry||lotInputs)&&<UiButton label={lotInputs?'Edit verified lots':'Verify lots'} disabled={!productUlid||scaled(quantity)<=0n} onClick={()=>setLotEditorOpen(true)}/>}
             <UiButton
               variant="primary"
               onClick={() => {
@@ -568,6 +577,7 @@ export function OpeningStockPage() {
         <span>{document?.warehouse ? `${document.warehouse.code} — ${document.warehouse.name}` : 'No warehouse'}</span>
         {document?.posted_at ? <span>Posted: {new Date(document.posted_at).toLocaleString()}</span> : null}
       </footer>
+      {lotEditorOpen&&<ReturnLotEditor productUlid={productUlid} productName={lotProduct?.name??productSearch} required={displayQuantity(scaled(quantity))} mode="receipt" inventory warehouseUlid={document?.warehouse?.ulid} value={lotInputs} onClose={()=>setLotEditorOpen(false)} onApply={value=>{setLotInputs(value);setLineDirty(true);setLotEditorOpen(false)}}/>}
     </section>
   )
 }

@@ -113,6 +113,7 @@ class OpeningBalanceController extends Controller
         $this->authorize('update', $document);
 
         $data = $request->validate([
+            ...\App\Http\Requests\Inventory\InventoryLotInputRules::rules(false),
             'product_ulid' => ['required', 'string', 'size:26'],
             'quantity' => ['required', 'regex:/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/'],
             'unit_cost' => ['required', 'regex:/^(?:0|[1-9]\d*)(?:\.\d{1,4})?$/'],
@@ -137,6 +138,7 @@ class OpeningBalanceController extends Controller
         $line->loadMissing('product');
 
         $data = $request->validate([
+            ...\App\Http\Requests\Inventory\InventoryLotInputRules::rules(false),
             'product_ulid' => ['sometimes', 'required', 'string', 'size:26'],
             'quantity' => ['sometimes', 'required', 'regex:/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/'],
             'unit_cost' => ['sometimes', 'required', 'regex:/^(?:0|[1-9]\d*)(?:\.\d{1,4})?$/'],
@@ -144,6 +146,7 @@ class OpeningBalanceController extends Controller
         ]);
 
         $payload = [
+            ...(array_key_exists('lot_inputs', $data) ? ['lot_inputs' => $data['lot_inputs']] : []),
             'product_ulid' => $data['product_ulid'] ?? $line->product->ulid,
             'quantity' => $data['quantity'] ?? (string) $line->quantity,
             'unit_cost' => $data['unit_cost'] ?? (string) $line->unit_cost,

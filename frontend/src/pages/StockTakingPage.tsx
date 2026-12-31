@@ -1,3 +1,5 @@
+import { displayQuantity, scaled, type InventoryLotInput } from '../api/productLots'
+import { ReturnLotEditor } from '../features/sales/ReturnLotEditor'
 import { UiDatePicker } from '../components/ui/UiDatePicker'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -34,6 +36,9 @@ function productLabel(product: Product) {
 }
 
 type StockTakeDraftLine = {
+  track_batch?:boolean
+  track_expiry?:boolean
+  lot_inputs?:InventoryLotInput|null
   key: string
   product_ulid: string
   product_number: string
@@ -54,6 +59,7 @@ function draftLineFromServer(line: StockTakeLine): StockTakeDraftLine | null {
     product_number: line.product.product_number,
     sku: line.product.sku,
     product_name: line.product.name,
+    track_batch:line.product.track_batch,track_expiry:line.product.track_expiry,lot_inputs:line.lot_inputs,
     system_quantity: line.system_quantity,
     counted_quantity: line.counted_quantity,
     variance_quantity: line.variance_quantity,
@@ -83,6 +89,8 @@ export function StockTakingPage() {
 
   const [draftLines, setDraftLines] = useState<StockTakeDraftLine[]>([])
   const [draftDirty, setDraftDirty] = useState(false)
+  const [lotInputs,setLotInputs]=useState<InventoryLotInput|null>(null)
+  const [lotEditorOpen,setLotEditorOpen]=useState(false)
   const [productUlid, setProductUlid] = useState('')
   const [countedQuantity, setCountedQuantity] = useState('0.00')
   const [lineNotes, setLineNotes] = useState('')
@@ -144,7 +152,8 @@ export function StockTakingPage() {
   }, [newWarehouseUlid, session?.warehouse.ulid])
 
   function clearLineForm() {
-    setProductUlid('')
+    setLotInputs(null)
+    setLotInputs(null);setProductUlid('')
     setProductLookupQuery('')
     setProductLookupOpen(false)
     setCountedQuantity('0.00')
@@ -154,6 +163,7 @@ export function StockTakingPage() {
   }
 
   function fillLineForm(line: StockTakeDraftLine) {
+    setLotInputs(line.lot_inputs??null)
     setSelectedDraftKey(line.key)
     setProductUlid(line.product_ulid)
     setProductLookupQuery(`${line.product_number} · ${line.product_name}`)
@@ -198,6 +208,7 @@ export function StockTakingPage() {
         lines: lines.map((line) => ({
           product_ulid: line.product_ulid,
           counted_quantity: line.counted_quantity,
+          lot_inputs:line.lot_inputs??null,
           notes: line.notes,
         })),
       }),
@@ -320,6 +331,7 @@ export function StockTakingPage() {
       product_number: product.product_number,
       sku: product.sku,
       product_name: product.name,
+      track_batch:product.track_batch,track_expiry:product.track_expiry,lot_inputs:lotInputs,
       system_quantity: system,
       counted_quantity: countedQuantity.trim(),
       variance_quantity: variance,
@@ -658,7 +670,7 @@ export function StockTakingPage() {
                     }}
                     onChange={(event) => {
                       setProductLookupQuery(event.target.value)
-                      setProductUlid('')
+                      setLotInputs(null);setProductUlid('')
                       setLineDirty(true)
                       setProductLookupOpen(true)
                     }}
@@ -675,7 +687,7 @@ export function StockTakingPage() {
                       if (!first) return
 
                       event.preventDefault()
-                      setProductUlid(first.ulid)
+                      setLotInputs(null);setProductUlid(first.ulid)
                       setProductLookupQuery(productLabel(first))
                       setProductLookupOpen(false)
                       setLineDirty(true)
@@ -717,7 +729,7 @@ export function StockTakingPage() {
                     selectedUlid={productUlid || null}
                     onRequestClose={() => setProductLookupOpen(false)}
                     onSelect={(product) => {
-                      setProductUlid(product.ulid)
+                      setLotInputs(null);setProductUlid(product.ulid)
                       setProductLookupQuery(productLabel(product))
                       setProductLookupOpen(false)
                       setLineDirty(true)
@@ -735,7 +747,7 @@ export function StockTakingPage() {
                 value={countedQuantity}
                 disabled={!editable}
                 onChange={(event) => {
-                  setCountedQuantity(event.target.value)
+                  setLotInputs(null);setCountedQuantity(event.target.value)
                   setLineDirty(true)
                 }}
                 onKeyDown={(event) => handleEntryFieldEnter(event, 'notes')}
@@ -763,10 +775,12 @@ export function StockTakingPage() {
       </div>
 
       <footer className="stock-taking-footer">
+        {editable&&productUlid&&(selectedProduct?.track_batch||selectedProduct?.track_expiry||selectedDraftLine?.track_batch||selectedDraftLine?.track_expiry||lotInputs)&&<UiButton label={lotInputs?'Edit verified count':'Verify physical lots'} disabled={!/^\d+(?:\.\d{1,6})?$/.test(countedQuantity)} onClick={()=>setLotEditorOpen(true)}/>}
         <span>{draftLines.length} line(s)</span>
         <span>{document?.warehouse ? `${document.warehouse.code} — ${document.warehouse.name}` : 'No warehouse'}</span>
         {document?.posted_at ? <span>Posted: {new Date(document.posted_at).toLocaleString()}</span> : null}
       </footer>
+      {lotEditorOpen&&<ReturnLotEditor productUlid={productUlid} productName={selectedProduct?.name??selectedDraftLine?.product_name??productLookupQuery} required={displayQuantity(scaled(countedQuantity))} mode="count" inventory warehouseUlid={document?.warehouse?.ulid} value={lotInputs} onClose={()=>setLotEditorOpen(false)} onApply={value=>{setLotInputs(value);setLineDirty(true);setLotEditorOpen(false)}}/>}
     </section>
   )
 }

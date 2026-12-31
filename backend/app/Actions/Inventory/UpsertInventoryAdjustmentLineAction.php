@@ -91,7 +91,9 @@ class UpsertInventoryAdjustmentLineAction
                     ->first();
             }
 
+            $lotInputs = app(ProductLotAllocator::class)->inventoryDraftInputs($document->warehouse, $product, $data, $line, 'quantity_delta', $delta, bccomp($delta, '0', 6) > 0 ? 'receipt' : 'existing');
             if ($line) {
+                $line->lot_inputs = $lotInputs;
                 $line->product_id = $product->id;
                 $line->system_quantity = $system;
                 $line->quantity_delta = $delta;
@@ -111,6 +113,7 @@ class UpsertInventoryAdjustmentLineAction
                     'unit_cost' => $unitCost,
                     'total_amount' => $amount,
                     'notes' => $data['notes'] ?? null,
+                    'lot_inputs' => $lotInputs,
                 ]);
             }
 

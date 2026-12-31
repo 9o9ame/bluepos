@@ -15,6 +15,8 @@ on:
       - 'backend/database/migrations/*product_batches*.php'
       - 'backend/database/migrations/*lot_inputs*.php'
       - 'backend/app/Http/Requests/Inventory/**'
+      - 'backend/app/Http/Controllers/Api/Inventory/**'
+      - 'backend/app/Models/Inventory*Line.php'
       - 'backend/app/Platform/**'
       - 'backend/app/Jobs/ProcessTenantImport.php'
       - 'backend/app/Http/Controllers/Platform/TenantImportController.php'

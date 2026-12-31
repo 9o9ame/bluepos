@@ -1,3 +1,5 @@
+import { displayQuantity, scaled, type InventoryLotInput } from '../api/productLots'
+import { ReturnLotEditor } from '../features/sales/ReturnLotEditor'
 import { UiDateRangePicker } from '../components/ui/UiDateRangePicker'
 import { UiDatePicker } from '../components/ui/UiDatePicker'
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
@@ -113,6 +115,8 @@ export function InventoryAdjustmentsPage() {
   const [productSearch, setProductSearch] = useState('')
   const [productLookupQuery, setProductLookupQuery] = useState('')
   const deferredProductSearch = useDeferredValue(productLookupQuery)
+  const [lotInputs,setLotInputs]=useState<InventoryLotInput|null>(null)
+  const [lotEditorOpen,setLotEditorOpen]=useState(false)
   const [productUlid, setProductUlid] = useState('')
   const [qtyPlus, setQtyPlus] = useState('')
   const [qtyMinus, setQtyMinus] = useState('')
@@ -185,6 +189,7 @@ export function InventoryAdjustmentsPage() {
         ? draftLines
         : newLines
   const entryEnabled = canAdjust
+  const lotProduct=productLookupRows.find(row=>row.ulid===productUlid)??displayLines.find(row=>row.product?.ulid===productUlid)?.product
 
   useEffect(() => {
     if (!productPickerOpen) return
@@ -251,9 +256,10 @@ export function InventoryAdjustmentsPage() {
   }))
 
   function clearLineForm(focusProduct = false) {
+    setLotInputs(null)
     setProductSearch('')
     setProductLookupQuery('')
-    setProductUlid('')
+    setLotInputs(null);setProductUlid('')
     setQtyPlus('')
     setQtyMinus('')
     setLineRemarks('')
@@ -290,6 +296,7 @@ export function InventoryAdjustmentsPage() {
     line: InventoryAdjustmentLine,
     focusEntryQuantity = true,
   ) {
+    setLotInputs(line.lot_inputs??null)
     setSelectedLineUlid(line.ulid)
     setProductUlid(line.product?.ulid ?? '')
     setProductSearch(line.product ? `${line.product.product_number} · ${line.product.name}` : '')
@@ -323,6 +330,7 @@ export function InventoryAdjustmentsPage() {
 
     const updated: InventoryAdjustmentLine = {
       ...existing,
+      lot_inputs:null,
       qty_plus: nextPlus > 0 ? formatDecimal(nextPlus) : '0.0',
       qty_minus: nextMinus > 0 ? formatDecimal(nextMinus) : '0.0',
       after_stock: formatDecimal(inStock + signedQty),
@@ -346,7 +354,7 @@ export function InventoryAdjustmentsPage() {
   function selectEntryProduct(product: Product) {
     if (incrementExistingProduct(product)) return
 
-    setProductUlid(product.ulid)
+    setLotInputs(null);setProductUlid(product.ulid)
     setProductSearch(productLabel(product))
     setProductLookupQuery(product.name)
     setProductPickerOpen(false)
@@ -430,6 +438,7 @@ export function InventoryAdjustmentsPage() {
             product_number: selectedProduct.product_number,
             sku: selectedProduct.sku,
             name: selectedProduct.name,
+            track_batch:selectedProduct.track_batch,track_expiry:selectedProduct.track_expiry,
           }
         : null
 
@@ -462,6 +471,7 @@ export function InventoryAdjustmentsPage() {
       price: formatDecimal(price),
       amount: formatDecimal(Math.abs(delta) * price),
       remarks: lineRemarks.trim() || null,
+      lot_inputs:lotInputs,
       product,
     }
   }
@@ -578,6 +588,7 @@ export function InventoryAdjustmentsPage() {
 
       const payload = {
         product_ulid: line.product.ulid,
+        lot_inputs:line.lot_inputs??null,
         qty_plus: Number(line.qty_plus) > 0 ? line.qty_plus : '0',
         qty_minus: Number(line.qty_minus) > 0 ? line.qty_minus : '0',
         notes: line.remarks,
@@ -631,6 +642,7 @@ export function InventoryAdjustmentsPage() {
         if (!line.product?.ulid) continue
         await createInventoryAdjustmentLine(created.ulid, {
           product_ulid: line.product.ulid,
+          lot_inputs:line.lot_inputs??null,
           qty_plus: Number(line.qty_plus) > 0 ? line.qty_plus : '0',
           qty_minus: Number(line.qty_minus) > 0 ? line.qty_minus : '0',
           notes: line.remarks,
@@ -763,6 +775,7 @@ export function InventoryAdjustmentsPage() {
         if (!line.product?.ulid) continue
         await createInventoryAdjustmentLine(created.ulid, {
           product_ulid: line.product.ulid,
+          lot_inputs:line.lot_inputs??null,
           qty_plus: Number(line.qty_plus) > 0 ? line.qty_plus : '0',
           qty_minus: Number(line.qty_minus) > 0 ? line.qty_minus : '0',
           notes: line.remarks,
@@ -1061,7 +1074,7 @@ export function InventoryAdjustmentsPage() {
                                 if (!editing) fillLineForm(line, false)
                                 setProductSearch(event.target.value)
                                 setProductLookupQuery(event.target.value)
-                                setProductUlid('')
+                                setLotInputs(null);setProductUlid('')
                                 setProductPickerOpen(true)
                               }}
                               onKeyDown={(event) => {
@@ -1115,7 +1128,7 @@ export function InventoryAdjustmentsPage() {
                             }}
                             onChange={(event) => {
                               if (!editing) fillLineForm(line, false)
-                              setQtyPlus(event.target.value)
+                              setLotInputs(null);setQtyPlus(event.target.value)
                               if (event.target.value.trim()) setQtyMinus('')
                             }}
                             onKeyDown={(event) => {
@@ -1137,7 +1150,7 @@ export function InventoryAdjustmentsPage() {
                             }}
                             onChange={(event) => {
                               if (!editing) fillLineForm(line, false)
-                              setQtyMinus(event.target.value)
+                              setLotInputs(null);setQtyMinus(event.target.value)
                               if (event.target.value.trim()) setQtyPlus('')
                             }}
                             onKeyDown={(event) => {
@@ -1204,7 +1217,7 @@ export function InventoryAdjustmentsPage() {
                             onChange={(event) => {
                               setProductSearch(event.target.value)
                               setProductLookupQuery(event.target.value)
-                              setProductUlid('')
+                              setLotInputs(null);setProductUlid('')
                               setProductPickerOpen(true)
                                                       }}
                             onKeyDown={(event) => {
@@ -1267,7 +1280,7 @@ export function InventoryAdjustmentsPage() {
                           value={qtyPlus}
                           placeholder="0.0"
                           onChange={(event) => {
-                            setQtyPlus(event.target.value)
+                            setLotInputs(null);setQtyPlus(event.target.value)
                             if (event.target.value.trim()) setQtyMinus('')
                                                   }}
                           onKeyDown={(event) => {
@@ -1286,7 +1299,7 @@ export function InventoryAdjustmentsPage() {
                           value={qtyMinus}
                           placeholder="0.0"
                           onChange={(event) => {
-                            setQtyMinus(event.target.value)
+                            setLotInputs(null);setQtyMinus(event.target.value)
                             if (event.target.value.trim()) setQtyPlus('')
                                                   }}
                           onKeyDown={(event) => {
@@ -1338,6 +1351,7 @@ export function InventoryAdjustmentsPage() {
               </UiButton>
             </div>
             <div className="inventory-adjustments-footer-actions">
+              {canAdjust&&document?.status!=='posted'&&productUlid&&(lotProduct?.track_batch||lotProduct?.track_expiry||lotInputs)&&<UiButton label={lotInputs?'Edit verified lots':'Verify lots'} disabled={scaled(qtyPlus)<=0n&&scaled(qtyMinus)<=0n} onClick={()=>setLotEditorOpen(true)}/>}
               <UiButton
                 variant="primary"
                 onClick={newDocument}
@@ -1510,6 +1524,7 @@ export function InventoryAdjustmentsPage() {
           </div>
         </>
       ) : null}
+      {lotEditorOpen&&<ReturnLotEditor productUlid={productUlid} productName={lotProduct?.name??productSearch} required={displayQuantity(scaled(qtyPlus||qtyMinus))} mode={scaled(qtyPlus)>0n?'receipt':'existing'} inventory warehouseUlid={document?.warehouse?.ulid??session?.warehouse.ulid} value={lotInputs} onClose={()=>setLotEditorOpen(false)} onApply={value=>{setLotInputs(value);setLotEditorOpen(false)}}/>}
     </section>
   )
 }

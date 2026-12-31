@@ -1,3 +1,4 @@
+import type { InventoryLotInput } from './productLots'
 import { apiFetch } from './client'
 import type { Paginated } from '../types/catalog'
 import type {
@@ -135,6 +136,7 @@ export function deleteOpeningBalance(ulid: string) {
 export function createOpeningBalanceLine(
   documentUlid: string,
   payload: {
+    lot_inputs?: InventoryLotInput | null
     product_ulid: string
     quantity: string
     unit_cost: string
@@ -151,6 +153,7 @@ export function updateOpeningBalanceLine(
   documentUlid: string,
   lineUlid: string,
   payload: {
+    lot_inputs?: InventoryLotInput | null
     product_ulid?: string
     quantity?: string
     unit_cost?: string
@@ -231,6 +234,7 @@ export function saveStockTakeDraft(
     count_date: string
     notes?: string | null
     lines: Array<{
+      lot_inputs?: InventoryLotInput | null
       product_ulid: string
       counted_quantity: string
       notes?: string | null
@@ -246,6 +250,7 @@ export function saveStockTakeDraft(
 export function createStockTakeLine(
   documentUlid: string,
   payload: {
+    lot_inputs?: InventoryLotInput | null
     product_ulid: string
     counted_quantity: string
     notes?: string | null
@@ -261,6 +266,7 @@ export function updateStockTakeLine(
   documentUlid: string,
   lineUlid: string,
   payload: {
+    lot_inputs?: InventoryLotInput | null
     product_ulid?: string
     counted_quantity?: string
     notes?: string | null
@@ -380,6 +386,7 @@ export function deleteInventoryAdjustment(ulid: string) {
 export function createInventoryAdjustmentLine(
   documentUlid: string,
   payload: {
+    lot_inputs?: InventoryLotInput | null
     product_ulid: string
     qty_plus?: string | null
     qty_minus?: string | null
@@ -396,6 +403,7 @@ export function updateInventoryAdjustmentLine(
   documentUlid: string,
   lineUlid: string,
   payload: {
+    lot_inputs?: InventoryLotInput | null
     product_ulid?: string
     qty_plus?: string | null
     qty_minus?: string | null

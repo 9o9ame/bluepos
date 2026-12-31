@@ -160,9 +160,9 @@ class PostStockMovementAction
 
             $balance->quantity = $newQty;
             $avg = $balance->average_cost !== null ? (string) $balance->average_cost : null;
-            $balance->stock_value = $avg === null
-                ? null
-                : bcmul($newQty, $avg, 4);
+            if ($movementType !== StockMovementType::LotReclassification) {
+                $balance->stock_value = $avg === null ? null : bcmul($newQty, $avg, 4);
+            }
             $balance->last_movement_id = $movement->id;
             $balance->save();
             if ($allocations !== null) {

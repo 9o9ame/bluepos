@@ -58,7 +58,6 @@ class PostStockTakeAction
                     ]);
                 }
 
-                app(ProductLotAllocator::class)->assertUnsupported($this->tenantContext->tenantId(), $warehouse->id, [$product->ulid]);
                 $counted = bcadd((string) $line->counted_quantity, '0', 6);
                 if (bccomp($counted, '0', 6) === -1) {
                     throw ValidationException::withMessages([
@@ -93,17 +92,19 @@ class PostStockTakeAction
                 $line->variance_quantity = $variance;
                 $line->save();
 
-                if (bccomp($variance, '0', 6) !== 0) {
-                    $movementType = bccomp($variance, '0', 6) === 1
-                        ? StockMovementType::AdjustmentIn
-                        : StockMovementType::AdjustmentOut;
+                if (bccomp($variance, '0', 6) !== 0 || $balance->lot_activation_movement_id || $line->lot_inputs !== null) {
+                    $movementType = match (bccomp($variance, '0', 6)) {
+                        1 => StockMovementType::AdjustmentIn, -1 => StockMovementType::AdjustmentOut,
+                        default => StockMovementType::LotReclassification,
+                    };
 
                     $this->postMovement->execute([
                         'warehouse' => $warehouse,
                         'product' => $product,
                         'movement_type' => $movementType,
                         'quantity' => $variance,
-                        'unit_cost' => $balance->average_cost !== null ? (string) $balance->average_cost : null,
+                        'lot_inputs' => $line->lot_inputs,
+                        'unit_cost' => $movementType === StockMovementType::LotReclassification ? '0.0000' : ($balance->average_cost !== null ? (string) $balance->average_cost : null),
                         'reference_type' => 'inventory_stock_take',
                         'reference_ulid' => $document->ulid,
                         'reference_line_ulid' => $line->ulid,

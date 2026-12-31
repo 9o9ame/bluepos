@@ -15,6 +15,7 @@ class InventoryAdjustmentLineResource extends JsonResource
 
         return [
             'ulid' => $this->ulid,
+            'lot_inputs' => $this->lot_inputs ? array_intersect_key($this->lot_inputs, array_flip(['verified','entries','expected_last_movement_ulid'])) : null,
             'in_stock' => $this->system_quantity,
             'qty_plus' => bccomp($delta, '0', 6) > 0 ? $delta : '0.000000',
             'qty_minus' => bccomp($delta, '0', 6) < 0 ? bcsub('0.000000', $delta, 6) : '0.000000',
@@ -28,6 +29,8 @@ class InventoryAdjustmentLineResource extends JsonResource
                     'product_number' => $this->product->product_number,
                     'sku' => $this->product->sku,
                     'name' => $this->product->name,
+                    'track_batch' => (bool) $this->product->track_batch,
+                    'track_expiry' => (bool) $this->product->track_expiry,
                 ];
             }),
         ];

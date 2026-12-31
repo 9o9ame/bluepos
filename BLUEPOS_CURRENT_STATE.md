@@ -1,3 +1,10 @@
+## 2026-12-31 — RR-11 lot-aware inventory documents (pilot Stage B)
+
+- Opening receipts, explicit lot adjustments in/out, full physical count with zero for every existing lot and immutable movement snapshot. Net-zero reclassification appends signed lot evidence while preserving stock quantity, cost, value and GL.
+- Existing draft line tables receive three nullable JSONB evidence fields; no additional table. Existing unactivated workflows unchanged. Pilot remains off; amendments, reconciliation repair and release acceptance still outstanding.
+
+---
+
 ## 2026-12-31 — RR-11 verified returns (pilot Stage A)
 
 - Partial multi-lot linked customer returns and verified general customer/supplier returns, with explicit base quantities, per-source immutable caps and revalidated draft evidence. Two nullable JSON fields on existing return-line tables; no new table. Old return draft against an amended source is refused.

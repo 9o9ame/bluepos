@@ -118,6 +118,7 @@ class StockTakeController extends Controller
         }
 
         $data = $request->validate([
+            ...\App\Http\Requests\Inventory\InventoryLotInputRules::rules(true, 'lines.*.'),
             'count_date' => ['required', 'date'],
             'notes' => ['nullable', 'string', 'max:500'],
             'lines' => ['required', 'array'],
@@ -163,6 +164,7 @@ class StockTakeController extends Controller
         $this->authorize('update', $document);
 
         $data = $request->validate([
+            ...\App\Http\Requests\Inventory\InventoryLotInputRules::rules(true),
             'product_ulid' => ['required', 'string', 'size:26'],
             'counted_quantity' => ['required', 'regex:/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/'],
             'notes' => ['nullable', 'string', 'max:500'],
@@ -186,12 +188,14 @@ class StockTakeController extends Controller
         $line->loadMissing('product');
 
         $data = $request->validate([
+            ...\App\Http\Requests\Inventory\InventoryLotInputRules::rules(true),
             'product_ulid' => ['sometimes', 'required', 'string', 'size:26'],
             'counted_quantity' => ['sometimes', 'required', 'regex:/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
         $payload = [
+            ...(array_key_exists('lot_inputs', $data) ? ['lot_inputs' => $data['lot_inputs']] : []),
             'product_ulid' => $data['product_ulid'] ?? $line->product->ulid,
             'counted_quantity' => $data['counted_quantity'] ?? (string) $line->counted_quantity,
             'notes' => array_key_exists('notes', $data) ? $data['notes'] : $line->notes,

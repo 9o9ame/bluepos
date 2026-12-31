@@ -291,6 +291,7 @@ class InventoryAdjustmentController extends Controller
         $line->loadMissing('product');
 
         $data = $request->validate([
+            ...\App\Http\Requests\Inventory\InventoryLotInputRules::rules(false),
             'product_ulid' => ['sometimes', 'required', 'string', 'size:26'],
             'qty_plus' => ['nullable', 'regex:/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/'],
             'qty_minus' => ['nullable', 'regex:/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/'],
@@ -299,6 +300,7 @@ class InventoryAdjustmentController extends Controller
 
         $delta = bcadd((string) $line->quantity_delta, '0', 6);
         $payload = [
+            ...(array_key_exists('lot_inputs', $data) ? ['lot_inputs' => $data['lot_inputs']] : []),
             'product_ulid' => $data['product_ulid'] ?? $line->product->ulid,
             'qty_plus' => array_key_exists('qty_plus', $data)
                 ? $data['qty_plus']
@@ -400,6 +402,7 @@ class InventoryAdjustmentController extends Controller
     private function lineRules(): array
     {
         return [
+            ...\App\Http\Requests\Inventory\InventoryLotInputRules::rules(false),
             'product_ulid' => ['required', 'string', 'size:26'],
             'qty_plus' => ['nullable', 'regex:/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/'],
             'qty_minus' => ['nullable', 'regex:/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/'],

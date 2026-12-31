@@ -72,6 +72,7 @@ class PostOpeningBalanceAction
                     'product' => $product,
                     'movement_type' => StockMovementType::OpeningBalance,
                     'quantity' => (string) $line->quantity,
+                    'lot_inputs' => $line->lot_inputs,
                     'unit_cost' => (string) $line->unit_cost,
                     'reference_type' => 'inventory_opening_balance',
                     'reference_ulid' => $document->ulid,

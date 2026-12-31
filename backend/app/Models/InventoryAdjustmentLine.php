@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'unit_cost',
     'total_amount',
     'notes',
+    'lot_inputs',
 ])]
 class InventoryAdjustmentLine extends Model
 {
@@ -27,6 +28,7 @@ class InventoryAdjustmentLine extends Model
     protected function casts(): array
     {
         return [
+            'lot_inputs' => 'array',
             'system_quantity' => 'decimal:6',
             'quantity_delta' => 'decimal:6',
             'after_quantity' => 'decimal:6',

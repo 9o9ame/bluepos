@@ -17,7 +17,7 @@ final class ProductLotController extends Controller
 {
     public function show(string $productUlid, Request $request, TenantContext $context, ProductLotAllocator $allocator, PermissionService $permissions): array
     {
-        abort_unless($permissions->can('inventory.view') || $permissions->can('inventory.adjust'), 403);
+        abort_unless($permissions->can('inventory.view') || $permissions->can('inventory.adjust') || $permissions->can('inventory.opening_balance.edit'), 403);
         $product = Product::query()->forTenant($context->tenantId())->where('ulid', $productUlid)->firstOrFail();
         $warehouse = $context->warehouse();
         $balance = StockBalance::query()->forTenant($context->tenantId())->where('warehouse_id', $warehouse->id)
@@ -31,7 +31,7 @@ final class ProductLotController extends Controller
                 ->where('product_id', $product->id)->whereKey($balance->last_movement_id)->value('ulid')
             : null;
         $lots = $active ? $allocator->batches($context->tenantId(), $warehouse->id, $product->id)
-            ->where('quantity', '>', 0)->orderByRaw('expiry_date ASC NULLS LAST')->orderBy('ulid')->limit(501)->get() : collect();
+            ->when(! $request->boolean('include_zero'), fn ($query) => $query->where('quantity', '>', 0))->orderByRaw('expiry_date ASC NULLS LAST')->orderBy('ulid')->limit(501)->get() : collect();
         if ($lots->count() > 500) {
             abort(422, 'Too many lots for this selection.');
         }

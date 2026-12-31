@@ -57,6 +57,7 @@ class UpsertOpeningBalanceLineAction
                     ->where('opening_balance_id', $document->id)
                     ->lockForUpdate()
                     ->firstOrFail();
+                $line->lot_inputs = app(ProductLotAllocator::class)->inventoryDraftInputs($document->warehouse, $product, $data, $line, 'quantity', $quantity, 'receipt');
                 $line->product_id = $product->id;
                 $line->quantity = $quantity;
                 $line->unit_cost = $unitCost;
@@ -71,6 +72,7 @@ class UpsertOpeningBalanceLineAction
                     ->first();
 
                 if ($existing) {
+                    $existing->lot_inputs = app(ProductLotAllocator::class)->inventoryDraftInputs($document->warehouse, $product, $data, $existing, 'quantity', $quantity, 'receipt');
                     $existing->quantity = $quantity;
                     $existing->unit_cost = $unitCost;
                     $existing->total_cost = $totalCost;
@@ -86,6 +88,7 @@ class UpsertOpeningBalanceLineAction
                         'unit_cost' => $unitCost,
                         'total_cost' => $totalCost,
                         'notes' => $data['notes'] ?? null,
+                        'lot_inputs' => app(ProductLotAllocator::class)->inventoryDraftInputs($document->warehouse, $product, $data, null, 'quantity', $quantity, 'receipt'),
                     ]);
                 }
             }

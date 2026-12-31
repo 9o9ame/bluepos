@@ -23,6 +23,9 @@ export type ProductLotPosition = {
 export function fetchProductLots(productUlid: string) {
   return apiFetch<ProductLotPosition>(`/api/inventory/products/${productUlid}/lots`, { busy: 'none' })
 }
+export function fetchProductLotsForCount(productUlid: string) {
+  return apiFetch<ProductLotPosition>(`/api/inventory/products/${productUlid}/lots?include_zero=1`, { busy: 'none' })
+}
 export function activateProductLots(productUlid: string, data: {
   expected_last_movement_ulid: string | null
   physical_count_verified: boolean
@@ -49,3 +52,5 @@ export function displayQuantity(value: bigint): string {
 export type ReturnLotEntry = { lot_ulid?: string; batch_number?: string | null; expiry_date?: string | null; quantity: string }
 export type ReturnLotInput = { verified: true; entries: ReturnLotEntry[] }
 export type ReturnableLot = LotIdentity & { lot_ulid: string }
+
+export type InventoryLotInput = ReturnLotInput & { expected_last_movement_ulid?: string }

@@ -304,6 +304,115 @@ class ProductLotTrackingTest extends TestCase
         $this->assertSame(0,StockMovement::query()->whereIn('reference_ulid',[$purchaseReturn,$saleReturn])->count());
     }
 
+    public function test_activated_opening_adjustments_and_zero_net_physical_count_preserve_aggregate_and_cost(): void
+    {
+        $this->signInOwner('lot-inventory-entry')->assertOk();
+        config(['inventory.lot_activation_enabled' => true]);
+        $product = $this->product();
+        $context = app(TenantContext::class);
+        $warehouse = $context->warehouse()->ulid;
+        $route = '/api/inventory/products/'.$product->ulid.'/lots';
+        $this->postJson($route.'/activate', [
+            'expected_last_movement_ulid'=>null, 'physical_count_verified'=>true, 'reason'=>'Verified empty warehouse', 'lots'=>[],
+        ],$this->idem('stock-activate'))->assertOk();
+        $expiry = now()->addDays(15)->toDateString();
+        $opening = $this->postJson('/api/inventory/opening-balances',['warehouse_ulid'=>$warehouse])->assertCreated()->json('ulid');
+        $line = $this->postJson('/api/inventory/opening-balances/'.$opening.'/lines',[
+            'product_ulid'=>$product->ulid,'quantity'=>'5','unit_cost'=>'10',
+        ])->assertCreated()->json('ulid');
+        $this->postJson('/api/inventory/opening-balances/'.$opening.'/post')->assertStatus(422)
+            ->assertJsonPath('error.key','LOT_SELECTION_REQUIRED');
+        $this->patchJson('/api/inventory/opening-balances/'.$opening.'/lines/'.$line,[
+            'lot_inputs'=>['verified'=>true,'entries'=>[
+                ['batch_number'=>'A','expiry_date'=>$expiry,'quantity'=>'2'],
+                ['batch_number'=>'B','expiry_date'=>$expiry,'quantity'=>'3'],
+            ]],
+        ])->assertOk()->assertJsonPath('lot_inputs.verified',true);
+        $this->postJson('/api/inventory/opening-balances/'.$opening.'/post')->assertOk();
+        $this->postJson('/api/inventory/opening-balances/'.$opening.'/post')->assertOk();
+        $this->assertSame(1,StockMovement::query()->where('reference_ulid',$opening)->count());
+
+        $type = AccountType::query()->forTenant($context->tenantId())->firstOrFail();
+        $inventory = Account::query()->create(['tenant_id'=>$context->tenantId(),'code'=>'LOT-INV',
+            'name'=>'Lot inventory','account_type_id'=>$type->id,'is_active'=>true,'created_by'=>$context->userId()]);
+        $offset = Account::query()->create(['tenant_id'=>$context->tenantId(),'code'=>'LOT-OFF',
+            'name'=>'Lot offset','account_type_id'=>$type->id,'is_active'=>true,'created_by'=>$context->userId()]);
+        BusinessSetting::query()->forTenant($context->tenantId())->update(['inventory_account_id'=>$inventory->id]);
+        $adjustment = $this->postJson('/api/inventory/adjustments',['account_ulid'=>$offset->ulid])->assertCreated()->json('ulid');
+        $this->postJson('/api/inventory/adjustments/'.$adjustment.'/lines',[
+            'product_ulid'=>$product->ulid,'qty_plus'=>'2',
+            'lot_inputs'=>['verified'=>true,'entries'=>[['batch_number'=>'C','expiry_date'=>$expiry,'quantity'=>'2']]],
+        ])->assertCreated();
+        $this->postJson('/api/inventory/adjustments/'.$adjustment.'/post')->assertOk()->assertJsonPath('net_amount','20.0000');
+        $lots = collect($this->getJson($route)->assertOk()->json('lots'))->keyBy('batch_number');
+        $out = $this->postJson('/api/inventory/adjustments',['account_ulid'=>$offset->ulid])->assertCreated()->json('ulid');
+        $outLine = $this->postJson('/api/inventory/adjustments/'.$out.'/lines',[
+            'product_ulid'=>$product->ulid,'qty_minus'=>'2',
+            'lot_inputs'=>['verified'=>true,'entries'=>[['lot_ulid'=>$lots['A']['ulid'],'quantity'=>'2']]],
+        ])->assertCreated()->json('ulid');
+        $this->patchJson('/api/inventory/adjustments/'.$out.'/lines/'.$outLine,['qty_minus'=>'1'])
+            ->assertOk()->assertJsonPath('lot_inputs',null);
+        $this->patchJson('/api/inventory/adjustments/'.$out.'/lines/'.$outLine,[
+            'qty_minus'=>'2','lot_inputs'=>['verified'=>true,'entries'=>[['lot_ulid'=>$lots['A']['ulid'],'quantity'=>'2']]],
+        ])->assertOk();
+        $this->postJson('/api/inventory/adjustments/'.$out.'/post')->assertOk()->assertJsonPath('net_amount','-20.0000');
+        $position = $this->getJson($route.'?include_zero=1')->assertOk()->assertJsonPath('quantity','5.000000')->json();
+        $lots = collect($position['lots'])->keyBy('batch_number');
+        $this->assertSame('0.000000',$lots['A']['quantity']);
+        $count = $this->postJson('/api/inventory/stock-takes',['warehouse_ulid'=>$warehouse])->assertCreated()->json('ulid');
+        $countLine = ['product_ulid'=>$product->ulid,'counted_quantity'=>'5'];
+        $countEvidence = ['verified'=>true,'expected_last_movement_ulid'=>$position['last_movement_ulid'],'entries'=>[
+            ['lot_ulid'=>$lots['A']['ulid'],'quantity'=>'0'],
+            ['lot_ulid'=>$lots['B']['ulid'],'quantity'=>'2'],
+            ['lot_ulid'=>$lots['C']['ulid'],'quantity'=>'1'],
+            ['batch_number'=>'D','expiry_date'=>$expiry,'quantity'=>'2'],
+        ]];
+        $omitted = $countEvidence;
+        array_shift($omitted['entries']);
+        $this->postJson('/api/inventory/stock-takes/'.$count.'/lines',[...$countLine,'lot_inputs'=>$omitted])
+            ->assertStatus(422)->assertJsonPath('error.key','LOT_QUANTITY_MISMATCH');
+        $this->putJson('/api/inventory/stock-takes/'.$count.'/draft',[
+            'count_date'=>now()->toDateString(),'lines'=>[[...$countLine,'lot_inputs'=>$countEvidence]],
+        ])->assertOk()->assertJsonPath('lines.0.lot_inputs.verified',true);
+        $journalCount = JournalEntry::query()->count();
+        $this->postJson('/api/inventory/stock-takes/'.$count.'/post')->assertOk()->assertJsonPath('lines.0.variance_quantity','0.000000');
+        $this->postJson('/api/inventory/stock-takes/'.$count.'/post')->assertOk();
+        $movement = StockMovement::query()->where('reference_ulid',$count)->sole();
+        $this->assertSame(StockMovementType::LotReclassification,$movement->movement_type);
+        $this->assertSame('0.000000',(string) $movement->quantity);
+        $this->assertCount(4,$movement->lot_allocations['entries']);
+        $this->assertSame($journalCount,JournalEntry::query()->count());
+        $balance = StockBalance::query()->where('product_id',$product->id)->sole();
+        $this->assertSame('5.000000',(string) $balance->quantity);
+        $this->assertSame('10.0000',(string) $balance->average_cost);
+        $this->assertSame('50.0000',(string) $balance->stock_value);
+        $this->assertSame('2.000000', (string) ProductBatch::query()->where('batch_number','D')->sole()->quantity);
+
+        // A physical count snapshot cannot post after another movement, even
+        // if it did not change aggregate quantity. Recount before posting.
+        $next = $this->getJson($route.'?include_zero=1')->assertOk()->json();
+        $entries = collect($next['lots'])->map(fn ($lot)=>['lot_ulid'=>$lot['ulid'],'quantity'=>$lot['quantity']])->all();
+        $snapshot = ['verified'=>true,'expected_last_movement_ulid'=>$next['last_movement_ulid'],'entries'=>$entries];
+        $first = $this->postJson('/api/inventory/stock-takes',['warehouse_ulid'=>$warehouse])->assertCreated()->json('ulid');
+        $second = $this->postJson('/api/inventory/stock-takes',['warehouse_ulid'=>$warehouse])->assertCreated()->json('ulid');
+        foreach ([$first,$second] as $pending) {
+            $this->postJson('/api/inventory/stock-takes/'.$pending.'/lines',[...$countLine,'lot_inputs'=>$snapshot])->assertCreated();
+        }
+        $this->postJson('/api/inventory/stock-takes/'.$first.'/post')->assertOk();
+        $this->postJson('/api/inventory/stock-takes/'.$second.'/post')->assertStatus(409)->assertJsonPath('error.key','LOT_COUNT_STALE');
+        $this->assertSame(0,StockMovement::query()->where('reference_ulid',$second)->count());
+        // Net decrease uses existing stock take variance behavior and explicit zero.
+        $after = $this->getJson($route.'?include_zero=1')->assertOk()->json();
+        $entries = collect($after['lots'])->map(fn ($lot)=>['lot_ulid'=>$lot['ulid'],'quantity'=>$lot['batch_number']==='D'?'0':$lot['quantity']])->all();
+        $line = $this->getJson('/api/inventory/stock-takes/'.$second)->assertOk()->json('lines.0.ulid');
+        $this->patchJson('/api/inventory/stock-takes/'.$second.'/lines/'.$line,[
+            'counted_quantity'=>'3','lot_inputs'=>['verified'=>true,'expected_last_movement_ulid'=>$after['last_movement_ulid'],'entries'=>$entries],
+        ])->assertOk();
+        $this->postJson('/api/inventory/stock-takes/'.$second.'/post')->assertOk()->assertJsonPath('lines.0.variance_quantity','-2.000000');
+        $this->getJson($route)->assertOk()->assertJsonPath('quantity','3.000000');
+        $this->assertSame('30.0000',(string) $balance->fresh()->stock_value);
+    }
+
     private function product(): Product
     {
         $unit = collect($this->getJson('/api/units')->assertOk()->json())->firstWhere('code','PCS')['ulid'];

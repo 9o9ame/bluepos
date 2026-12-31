@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'counted_quantity',
     'variance_quantity',
     'notes',
+    'lot_inputs',
 ])]
 class InventoryStockTakeLine extends Model
 {
@@ -25,6 +26,7 @@ class InventoryStockTakeLine extends Model
     protected function casts(): array
     {
         return [
+            'lot_inputs' => 'array',
             'system_quantity' => 'decimal:6',
             'counted_quantity' => 'decimal:6',
             'variance_quantity' => 'decimal:6',

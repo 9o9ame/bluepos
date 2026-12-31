@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'unit_cost',
     'total_cost',
     'notes',
+    'lot_inputs',
 ])]
 class InventoryOpeningBalanceLine extends Model
 {
@@ -25,6 +26,7 @@ class InventoryOpeningBalanceLine extends Model
     protected function casts(): array
     {
         return [
+            'lot_inputs' => 'array',
             'quantity' => 'decimal:6',
             'unit_cost' => 'decimal:4',
             'total_cost' => 'decimal:4',

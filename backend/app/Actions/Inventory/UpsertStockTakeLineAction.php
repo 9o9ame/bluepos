@@ -66,6 +66,7 @@ class UpsertStockTakeLineAction
                     ->where('stock_take_id', $document->id)
                     ->lockForUpdate()
                     ->firstOrFail();
+                $line->lot_inputs = app(ProductLotAllocator::class)->inventoryDraftInputs($document->warehouse, $product, $data, $line, 'counted_quantity', $counted, 'count');
                 $line->product_id = $product->id;
                 $line->system_quantity = $system;
                 $line->counted_quantity = $counted;
@@ -80,6 +81,7 @@ class UpsertStockTakeLineAction
                     ->first();
 
                 if ($line) {
+                    $line->lot_inputs = app(ProductLotAllocator::class)->inventoryDraftInputs($document->warehouse, $product, $data, $line, 'counted_quantity', $counted, 'count');
                     $line->system_quantity = $system;
                     $line->counted_quantity = $counted;
                     $line->variance_quantity = $variance;
@@ -94,6 +96,7 @@ class UpsertStockTakeLineAction
                         'counted_quantity' => $counted,
                         'variance_quantity' => $variance,
                         'notes' => $data['notes'] ?? null,
+                        'lot_inputs' => app(ProductLotAllocator::class)->inventoryDraftInputs($document->warehouse, $product, $data, null, 'counted_quantity', $counted, 'count'),
                     ]);
                 }
             }
