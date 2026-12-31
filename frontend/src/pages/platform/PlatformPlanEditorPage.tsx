@@ -1,97 +1,62 @@
 import { UiSkeleton } from '../../components/ui/UiSkeleton'
-import { FormEvent, useEffect, useState } from 'react'
+import { UiButton } from '../../components/ui/UiButton'
+import { PlanFeatureChecklist } from '../../components/platform/PlanFeatureChecklist'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useParams } from 'react-router-dom'
-import { fetchFeatureCatalog, fetchPlatformPlan, syncPlanFeatures, syncPlanLimits, updatePlatformPlan } from '../../api/platform'
+import { Link, useParams } from 'react-router-dom'
+import { fetchFeatureCatalog, fetchPlatformPlan, syncPlanFeatures, syncPlanLimits } from '../../api/platform'
 import { ApiClientError } from '../../api/client'
+import { usePlatformAuth } from '../../features/platform/PlatformAuthProvider'
+import { usePlatformCan } from '../../features/platform/usePlatformCan'
+
+const LIMITS: Record<string,string> = {
+  max_users:'Maximum users',max_branches:'Maximum branches',max_warehouses:'Maximum warehouses',max_devices:'Maximum POS devices',
+  service_ai_daily:'AI requests per day',service_email_daily:'Emails per day',service_sms_daily:'SMS per day',service_whatsapp_daily:'WhatsApp messages per day',service_captcha_daily:'reCAPTCHA requests per day',
+}
 
 export function PlatformPlanEditorPage() {
   const { planUlid = '' } = useParams()
-  const queryClient = useQueryClient()
+  const { withRecentMfa } = usePlatformAuth()
+  const canEdit = usePlatformCan('platform.plans.edit')
+  const client = useQueryClient()
   const planQuery = useQuery({ queryKey: ['platform', 'plan', planUlid], queryFn: () => fetchPlatformPlan(planUlid) })
   const catalogQuery = useQuery({ queryKey: ['platform', 'features'], queryFn: fetchFeatureCatalog })
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [features, setFeatures] = useState<Record<string, boolean>>({})
   const [limits, setLimits] = useState<Record<string, string>>({})
   const plan = planQuery.data
-
-  useEffect(() => {
-    if (plan?.features) {
-      setFeatures(plan.features)
-    }
-    if (plan?.limits) {
-      setLimits(
-        Object.fromEntries(Object.entries(plan.limits).map(([key, value]) => [key, value === null ? '' : String(value)])),
-      )
-    }
-  }, [plan])
-
-  const saveMutation = useMutation({
-    mutationFn: async () => {
-      if (!plan) {
-        return
-      }
-      await updatePlatformPlan(plan.ulid, { name: plan.name, status: plan.status })
-      await syncPlanFeatures(plan.ulid, features)
-      await syncPlanLimits(
-        plan.ulid,
-        Object.fromEntries(Object.entries(limits).map(([key, value]) => [key, value === '' ? null : Number(value)])),
-      )
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['platform', 'plan', planUlid] })
+  useEffect(() => { if (plan?.features) setFeatures(plan.features); if (plan?.limits) setLimits(Object.fromEntries(Object.entries(plan.limits).map(([k,v])=>[k,v===null?'':String(v)]))) },[plan])
+  const mutation = useMutation({
+    mutationFn: (section: 'features'|'limits') => withRecentMfa(() => section==='features'
+      ? syncPlanFeatures(planUlid,features)
+      : syncPlanLimits(planUlid,Object.fromEntries(Object.entries(limits).map(([k,v])=>[k,v===''?null:Number(v)])))),
+    onSuccess: async (_, section) => {
+      setNotice(section==='features'?'Included features and services saved.':'Plan limits saved.')
+      await Promise.all([client.invalidateQueries({queryKey:['platform','plan',planUlid]}),client.invalidateQueries({queryKey:['platform','plans']}),client.invalidateQueries({queryKey:['platform','tenant']})])
     },
   })
-
-  async function onSave(event: FormEvent) {
-    event.preventDefault()
-    setError(null)
-    try {
-      await saveMutation.mutateAsync()
-    } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Unable to save plan.')
-    }
+  async function save(section:'features'|'limits'){
+    setError('');setNotice('')
+    try{await mutation.mutateAsync(section)}catch(err){setError(err instanceof ApiClientError?err.message:'Unable to save plan settings.')}
   }
-
-  if (!plan) {
-    return <UiSkeleton label="Loading plan…"/>
-  }
-
-  return (
-    <form className="space-y-4" onSubmit={onSave}>
-      <h1 className="text-lg font-semibold">
-        {plan.name} <span className="text-slate-500">({plan.code})</span>
-      </h1>
-      {error ? <p className="text-[12px] text-red-700">{error}</p> : null}
-      <div className="rounded border border-slate-300 bg-white p-3 text-[12px]">
-        <h2 className="mb-2 font-semibold">Features</h2>
-        {(catalogQuery.data?.features ?? []).map((feature) => (
-          <label key={feature.key} className="mb-1 flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={Boolean(features[feature.key])}
-              onChange={(event) => setFeatures((current) => ({ ...current, [feature.key]: event.target.checked }))}
-            />
-            {feature.name}
-          </label>
-        ))}
+  if(planQuery.isError)return <p role="alert">Could not load this plan. <Link to="/platform/plans">Back to Plans</Link></p>
+  if(!plan)return <UiSkeleton label="Loading plan…"/>
+  return <section className="space-y-3">
+    <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-lg font-semibold">{plan.name} ({plan.code})</h1><Link to="/platform/plans">Back to Plans</Link></div>
+    {notice&&<p role="status" className="text-[var(--ui-success)]">{notice}</p>}
+    {error&&<p role="alert" className="text-[var(--ui-danger)]">{error}</p>}
+    {catalogQuery.isError&&<p role="alert">Could not load the feature catalogue.</p>}
+    {catalogQuery.isLoading&&<UiSkeleton label="Loading feature catalogue…"/>}
+    {catalogQuery.data&&<><PlanFeatureChecklist catalog={catalogQuery.data.features} values={features} disabled={!canEdit||mutation.isPending} onChange={(key,enabled)=>setFeatures(old=>({...old,[key]:enabled}))}/>
+      {canEdit&&<UiButton variant="primary" disabled={mutation.isPending} onClick={()=>void save('features')}>Save included features &amp; services</UiButton>}</>}
+    <form className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3 space-y-3 text-[12px]" onSubmit={e=>{e.preventDefault();void save('limits')}}>
+      <h2 className="font-semibold">Plan usage limits</h2>
+      <p className="text-[var(--ui-text-muted)]">Blank resource limit = unlimited; blank service limit = safe default. Zero blocks the service calls.</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {Object.entries(LIMITS).map(([key,label])=><label key={key}>{label}<input type="number" min="0" step="1" className="desktop-input w-full" disabled={!canEdit||mutation.isPending} value={limits[key]??''} onChange={e=>setLimits(old=>({...old,[key]:e.target.value}))}/></label>)}
       </div>
-      <div className="rounded border border-slate-300 bg-white p-3 text-[12px]">
-        <h2 className="mb-2 font-semibold">Limits (resource blank = unlimited; service blank = safe default)</h2>
-        {['max_users', 'max_branches', 'max_warehouses', 'max_devices', 'service_ai_daily', 'service_email_daily', 'service_sms_daily', 'service_whatsapp_daily', 'service_captcha_daily'].map((key) => (
-          <label key={key} className="mb-2 block font-semibold">
-            {key}
-            <input
-              className="mt-1 h-8 w-40 rounded border px-2"
-              value={limits[key] ?? ''}
-              onChange={(event) => setLimits((current) => ({ ...current, [key]: event.target.value }))}
-            />
-          </label>
-        ))}
-      </div>
-      <button type="submit" className="rounded bg-slate-950 px-3 py-1 text-[12px] text-white">
-        Save plan
-      </button>
+      {canEdit&&<UiButton variant="primary" type="submit" disabled={mutation.isPending}>Save limits</UiButton>}
     </form>
-  )
+  </section>
 }

@@ -15,6 +15,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsurePlatformContext;
 use App\Http\Requests\Platform\PlatformLoginRequest;
 use App\Http\Requests\Platform\PlatformMfaVerifyRequest;
+use App\Http\Requests\Platform\UpdatePlatformAppearanceRequest;
 use App\Http\Requests\Platform\UpdatePlatformUserRequest;
 use App\Http\Resources\Platform\PlatformDeviceResource;
 use App\Http\Resources\Platform\PlatformSessionResource;
@@ -177,6 +178,17 @@ class PlatformAuthController extends Controller
         ], $request, $user);
 
         return response()->json(['ok' => true]);
+    }
+
+    public function updateAppearance(UpdatePlatformAppearanceRequest $request, PlatformContext $context): JsonResponse
+    {
+        $user = $context->user();
+        $preferences = $request->validated();
+        $preferences['animations'] = $request->boolean('animations');
+        $user->appearance_preferences = $preferences;
+        $user->save();
+
+        return response()->json(['appearance' => $user->resolvedAppearancePreferences()]);
     }
 
     public function updateProfile(UpdatePlatformUserRequest $request, PlatformContext $context, UpdatePlatformUserAction $update): PlatformUserResource

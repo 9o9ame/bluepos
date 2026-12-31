@@ -22,6 +22,7 @@ import {
 } from '../../api/platform'
 import { ApiClientError } from '../../api/client'
 import { askConfirm } from '../../feedback/FeedbackProvider'
+import { isServiceFeature } from '../../components/platform/PlanFeatureChecklist'
 import { PlatformTenantIntegrationAccess } from '../../components/platform/PlatformTenantIntegrationAccess'
 import { CredentialsOnceModal } from '../../components/platform/CredentialsOnceModal'
 import { UiSelect } from '../../components/ui/UiSelect'
@@ -37,10 +38,8 @@ export function PlatformTenantDetailPage() {
   const queryClient = useQueryClient()
   const requestedTab = searchParams.get('tab')
   const tab = TABS.find((item) => item === requestedTab) ?? 'Overview'
-  const [hoverTab, setHoverTab] = useState<(typeof TABS)[number] | null>(null)
-  const displayTab = hoverTab ?? tab
+  const displayTab = tab
   const setTab = (value: (typeof TABS)[number]) => {
-    setHoverTab(null)
     setSearchParams(value === 'Overview' ? {} : { tab: value })
   }
   const [approvalPage, setApprovalPage] = useState(1)
@@ -106,14 +105,13 @@ export function PlatformTenantDetailPage() {
       </div>
       {error ? <p className="text-[12px] text-[var(--ui-danger)]">{error}</p> : null}
       {notice ? <p className="text-[12px] text-[var(--ui-success)]">{notice}</p> : null}
-      <div className="platform-tenant-primary-tabs flex gap-2" role="tablist" aria-label="Tenant detail sections" onMouseLeave={() => setHoverTab(null)}>
+      <div className="platform-tenant-primary-tabs flex gap-2" role="tablist" aria-label="Tenant detail sections">
         {TABS.map((item) => (
           <button
             key={item}
             type="button"
             role="tab"
             aria-selected={tab === item}
-            onMouseEnter={() => setHoverTab(item)}
             className={`rounded border px-2 py-1 text-[12px] ${tab === item ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white'}`}
             onClick={() => setTab(item)}
           >
@@ -343,7 +341,7 @@ export function PlatformTenantDetailPage() {
                 </tr>
               </thead>
               <tbody>
-                {(catalogQuery.data?.features ?? []).map((feature) => {
+                {(catalogQuery.data?.features ?? []).filter(feature=>!isServiceFeature(feature)).map((feature) => {
                   const effective = tenant.entitlements?.features.includes(feature.key) ?? false
                   const override = tenant.feature_overrides?.find((row) => row.feature_key === feature.key)
                   return (
@@ -371,7 +369,7 @@ export function PlatformTenantDetailPage() {
         </div>
       ) : null}
 
-      {displayTab === 'Services' ? <PlatformTenantIntegrationAccess tenantUlid={tenantUlid}/> : null}
+      {displayTab === 'Services' ? <PlatformTenantIntegrationAccess tenant={tenant} catalog={catalogQuery.data?.features} catalogError={catalogQuery.isError}/> : null}
 
       {displayTab === 'Devices' ? (
         <div className="platform-tenant-monitor-panel rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3 text-[12px]">

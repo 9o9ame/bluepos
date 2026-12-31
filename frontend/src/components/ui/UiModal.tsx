@@ -1,7 +1,8 @@
 import { useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
-import { UI_LAYER } from './uiLayers'
+import { UI_LAYER, dropdownAboveModal } from './uiLayers'
+import { UiOverlayContext } from './UiOverlayContext'
 import './UiModal.css'
 
 export type UiModalSize = 'sm' | 'md' | 'lg' | 'xl'
@@ -47,6 +48,7 @@ export function UiModal({
   if (!open || typeof document === 'undefined') return null
 
   return createPortal(
+    <UiOverlayContext.Provider value={dropdownAboveModal(zIndex)}>
     <div className="ui-modal-layer" style={{ zIndex }}>
       <section
         className={['ui-modal', `is-${size}`, className].filter(Boolean).join(' ')}
@@ -65,7 +67,8 @@ export function UiModal({
         <div className={['ui-modal-body', bodyClassName].filter(Boolean).join(' ')}>{children}</div>
         {footer ? <footer className="ui-modal-footer">{footer}</footer> : null}
       </section>
-    </div>,
+    </div>
+    </UiOverlayContext.Provider>,
     document.body,
   )
 }

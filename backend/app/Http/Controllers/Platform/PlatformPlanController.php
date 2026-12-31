@@ -36,6 +36,7 @@ class PlatformPlanController extends Controller
                     'name' => $row[1],
                     'module' => $row[2],
                     'description' => $row[3],
+                    'always_included' => FeatureCatalogue::alwaysIncluded($row[0]),
                 ],
                 FeatureCatalogue::definitions(),
             ),

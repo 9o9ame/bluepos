@@ -17,7 +17,6 @@ import { PlatformPlanEditorPage } from '../pages/platform/PlatformPlanEditorPage
 import { PlatformPlansPage } from '../pages/platform/PlatformPlansPage'
 import { PlatformRoleEditorPage } from '../pages/platform/PlatformRoleEditorPage'
 import { PlatformRolesPage } from '../pages/platform/PlatformRolesPage'
-import { PlatformServiceIntegrationsPage } from '../pages/platform/PlatformServiceIntegrationsPage'
 import { PlatformSettingsPage } from '../pages/platform/PlatformSettingsPage'
 import { PlatformTenantDetailPage } from '../pages/platform/PlatformTenantDetailPage'
 import { PlatformTenantsPage } from '../pages/platform/PlatformTenantsPage'
@@ -72,7 +71,7 @@ export function PlatformRoutes() {
             <Route path="account/password" element={<PlatformAccountPasswordPage />} />
             <Route path="account/security" element={<PlatformAccountSecurityPage />} />
             <Route path="settings" element={<PlatformSettingsPage />} />
-            <Route path="service-integrations" element={<PlatformServiceIntegrationsPage />} />
+            <Route path="service-integrations" element={<Navigate to="/platform/settings?tab=services" replace />} />
           </Route>
         </Route>
       </Route>

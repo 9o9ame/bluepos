@@ -109,6 +109,8 @@ jobs:
             tests/Feature/TrialBalanceReportTest.php \
             tests/Feature/ReportHeadingTest.php \
             tests/Feature/PlatformServiceIntegrationTest.php \
+            tests/Feature/PlatformAppearanceTest.php \
+            tests/Feature/PlatformTest.php \
             tests/Feature/AttendanceMachineTest.php \
             tests/Feature/EntitlementHardeningTest.php
 

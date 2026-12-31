@@ -1,11 +1,16 @@
-import { useMemo, useState } from 'react'
-import { ChevronDown, ChevronRight, Fingerprint, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, UserRound, Layers3, LayoutDashboard, Building2, CreditCard, Users, LockKeyhole, ClipboardList, Settings, Search } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronDown, ChevronRight, Fingerprint, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, UserRound, Layers3, LayoutDashboard, Building2, CreditCard, Users, LockKeyhole, ClipboardList, Settings, Search, Palette } from 'lucide-react'
 import './platform-account-dropdown.css'
 import './platform-sidebar.css'
 import './platform-neumorphic.css'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { usePlatformAuth } from '../features/platform/PlatformAuthProvider'
 import { usePlatformCan } from '../features/platform/usePlatformCan'
+import { useAppearance } from '../features/appearance/AppearanceProvider'
+import { PlatformAppearanceSettings } from '../features/platform/PlatformAppearanceSettings'
+import { UiModal } from '../components/ui/UiModal'
+import { UiButton } from '../components/ui/UiButton'
+import { UI_LAYER } from '../components/ui/uiLayers'
 
 const PRIMARY = [
   { to: '/platform', label: 'Dashboard', end: true, can: 'platform.dashboard.view' },
@@ -22,6 +27,13 @@ const ACCESS = [
 export function PlatformShell() {
   const { user, logout } = usePlatformAuth()
   const navigate = useNavigate()
+  const { setUserScope } = useAppearance()
+  const userUlid = user?.ulid
+  const serverAppearance = user?.appearance
+  useEffect(() => {
+    setUserScope(userUlid ? `platform:${userUlid}` : null, serverAppearance)
+  }, [userUlid, serverAppearance, setUserScope])
+  useEffect(() => () => setUserScope(null), [setUserScope])
   const canUsers = usePlatformCan('platform.users.view')
   const canRoles = usePlatformCan('platform.roles.view')
   const canPermissions = usePlatformCan('platform.permissions.view')
@@ -29,6 +41,8 @@ export function PlatformShell() {
   const canSettings = usePlatformCan('platform.settings.view')
   const canIntegrations = usePlatformCan('platform.integrations.view')
   const [menuOpen, setMenuOpen] = useState(false)
+  const openedByHover = useRef(false)
+  const [appearanceOpen, setAppearanceOpen] = useState(false)
   const [accessOpen, setAccessOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true)
   const [sidebarSearch, setSidebarSearch] = useState('')
@@ -48,8 +62,18 @@ export function PlatformShell() {
         </div>
         <div
           className="platform-account-dropdown relative text-[12px]"
-          onMouseEnter={() => { if (window.matchMedia('(hover: hover)').matches) setMenuOpen(true) }}
-          onMouseLeave={() => { if (window.matchMedia('(hover: hover)').matches) setMenuOpen(false) }}
+          onMouseEnter={() => {
+            if (window.matchMedia('(hover: hover)').matches) {
+              openedByHover.current = true
+              setMenuOpen(true)
+            }
+          }}
+          onMouseLeave={() => {
+            if (window.matchMedia('(hover: hover)').matches) {
+              openedByHover.current = false
+              setMenuOpen(false)
+            }
+          }}
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false)
           }}
@@ -66,7 +90,13 @@ export function PlatformShell() {
             aria-expanded={menuOpen}
             aria-controls="platform-account-menu"
             className="platform-account-trigger bp-motion-action"
-            onClick={() => setMenuOpen((open) => !open)}
+            onClick={(event) => {
+              // First pointer click should open, not cancel the immediately
+              // preceding hover opening; repeat and keyboard clicks toggle.
+              const wasHover = openedByHover.current && event.detail > 0
+              openedByHover.current = false
+              setMenuOpen(open => wasHover || !open)
+            }}
           >
             <span className="platform-account-avatar"><Layers3 size={16} aria-hidden="true" /></span>
             <span className="platform-account-label">
@@ -78,6 +108,7 @@ export function PlatformShell() {
           <div id="platform-account-menu" role="menu" aria-label="Platform account" aria-hidden={!menuOpen} className="platform-account-menu" data-open={menuOpen}>
               {[
                 { to: '/platform/account/profile', label: 'My Profile', hint: 'Personal information', icon: UserRound },
+                { to: 'appearance', label: 'Theme & Appearance', hint: 'Colors, font and layout', icon: Palette },
                 { to: '/platform/account/password', label: 'Change Password', hint: 'Update your password', icon: KeyRound },
                 { to: '/platform/account/security', label: 'Security', hint: 'Security overview', icon: ShieldCheck },
                 { to: '/platform/account/security#mfa', label: 'MFA', hint: 'Multi-factor authentication', icon: Fingerprint },
@@ -92,7 +123,8 @@ export function PlatformShell() {
                   className="platform-account-menu-item bp-motion-action"
                   onClick={() => {
                     setMenuOpen(false)
-                    navigate(to)
+                    if (to === 'appearance') setAppearanceOpen(true)
+                    else navigate(to)
                   }}
                 >
                   <span className="platform-account-item-icon"><Icon size={16} aria-hidden="true" /></span>
@@ -167,8 +199,10 @@ export function PlatformShell() {
               ) : null}
               {canAudit && 'audit'.includes(sidebarSearch.toLowerCase()) ? <NavItem to="/platform/security/audit" label="Audit" icon={ClipboardList} collapsed={sidebarCollapsed} /> : null}
               {canAudit && 'device activity'.includes(sidebarSearch.toLowerCase()) ? <NavItem to="/platform/security/device-activity" label="Device Activity" icon={MonitorSmartphone} collapsed={sidebarCollapsed} /> : null}
-              {canIntegrations && 'service integrations'.includes(sidebarSearch.toLowerCase()) ? <NavItem to="/platform/service-integrations" label="Service Integrations" icon={Layers3} collapsed={sidebarCollapsed} /> : null}
-              {canSettings && 'settings'.includes(sidebarSearch.toLowerCase()) ? <NavItem to="/platform/settings" label="Settings" icon={Settings} collapsed={sidebarCollapsed} /> : null}
+              {(canSettings || canIntegrations) && ('settings'.includes(sidebarSearch.toLowerCase()) ||
+                (canIntegrations && 'service integrations'.includes(sidebarSearch.toLowerCase()))) ? (
+                <NavItem to={canSettings ? '/platform/settings' : '/platform/settings?tab=services'} label="Settings" icon={Settings} collapsed={sidebarCollapsed} />
+              ) : null}
             </div>
             <div className="platform-sidebar-footer">
               <div className="platform-sidebar-footer-rule" />
@@ -183,6 +217,10 @@ export function PlatformShell() {
           <Outlet />
         </main>
       </div>
+      <UiModal open={appearanceOpen} title="Theme & Appearance" onClose={() => setAppearanceOpen(false)}
+        footer={<UiButton onClick={() => setAppearanceOpen(false)}>Close</UiButton>}>
+        <PlatformAppearanceSettings menuZIndex={UI_LAYER.modalDropdown} />
+      </UiModal>
     </div>
   )
 }

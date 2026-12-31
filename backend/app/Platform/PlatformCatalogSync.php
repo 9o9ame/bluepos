@@ -76,7 +76,7 @@ class PlatformCatalogSync
             foreach (FeatureCatalogue::keys() as $feature) {
                 PlanFeature::query()->firstOrCreate(
                     ['plan_id' => $plan->id, 'feature_key' => $feature],
-                    ['enabled' => in_array($feature, $definition['features'], true)],
+                    ['enabled' => FeatureCatalogue::alwaysIncluded($feature) || in_array($feature, $definition['features'], true)],
                 );
             }
 

@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthProvider'
 import { updateAppearance } from '../../api/auth'
 import { UiSelect } from '../../components/ui/UiSelect'
+import { UiButton } from '../../components/ui/UiButton'
+import type { AppearancePreferences } from '../../types/auth'
 import {
   useAppearance,
   type DensityPreference,
@@ -32,17 +34,38 @@ const PRIMARY_OPTIONS: Array<{ value: PrimaryTheme; label: string }> = [
 ]
 
 export function AppearanceSettings() {
-  const appearance = useAppearance()
   const { session } = useAuth()
   const notificationToneKey = session ? 'bluepos-notification-tone:' + session.tenant.ulid + ':' + session.user.ulid : null
+  return <AppearanceSettingsControls savePreferences={updateAppearance} notificationToneKey={notificationToneKey} />
+}
+
+/** Shared tenant/platform controls; each account surface supplies its own persistence. */
+export function AppearanceSettingsControls({
+  savePreferences,
+  notificationToneKey = null,
+  menuZIndex,
+  showSaveStatus = false,
+}: {
+  savePreferences: (preferences: AppearancePreferences) => Promise<unknown>
+  notificationToneKey?: string | null
+  menuZIndex?: number
+  showSaveStatus?: boolean
+}) {
+  const appearance = useAppearance()
   const [notificationTone, setNotificationTone] = useState(() => notificationToneKey ? localStorage.getItem(notificationToneKey) || '07' : '07')
   useEffect(() => { if (notificationToneKey) setNotificationTone(localStorage.getItem(notificationToneKey) || '07') }, [notificationToneKey])
   const { theme, skin, font, primaryTheme, density, radius, shadow, animations } = appearance
-  async function persist(overrides: Partial<Parameters<typeof updateAppearance>[0]> = {}) {
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const saveVersion = useRef(0)
+  async function persist(overrides: Partial<AppearancePreferences> = {}) {
+    const version = ++saveVersion.current
+    setSaveState('saving')
     try {
-      await updateAppearance({ theme, skin, font, primaryTheme, density, radius, shadow, animations, ...overrides })
+      await savePreferences({ theme, skin, font, primaryTheme, density, radius, shadow, animations, ...overrides })
+      if (saveVersion.current === version) setSaveState('saved')
     } catch {
-      // Local appearance remains active; persistence can retry on the next change.
+      // Local appearance stays active, with an explicit retry for the platform account.
+      if (saveVersion.current === version) setSaveState('error')
     }
   }
 
@@ -87,6 +110,7 @@ export function AppearanceSettings() {
       <UiSelect
         triggerClassName="desktop-select"
         aria-label="Font Family"
+        menuZIndex={menuZIndex}
         value={font}
         options={FONT_OPTIONS}
         onChange={(nextValue) => {
@@ -96,9 +120,9 @@ export function AppearanceSettings() {
         }}
       />
     </div>
-    {session ? <div className="appearance-settings-group">
+    {notificationToneKey ? <div className="appearance-settings-group">
       <div className="appearance-settings-heading">Notification sound</div>
-      <UiSelect aria-label="Notification sound" triggerClassName="desktop-select" searchable={false}
+      <UiSelect aria-label="Notification sound" triggerClassName="desktop-select" searchable={false} menuZIndex={menuZIndex}
         value={notificationTone}
         options={[
           { value: 'off', label: 'Off' },
@@ -116,10 +140,15 @@ export function AppearanceSettings() {
           }
         }} />
     </div> : null}
-    <div className="appearance-settings-actions"><button type="button" className="desktop-btn" onClick={() => {
+    <div className="appearance-settings-actions">
+      {showSaveStatus && <span className="appearance-save-state" role="status">
+        {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Saved to your account' : saveState === 'error' ? 'Could not save. Changes are local until retried.' : 'Changes apply immediately and save to your account.'}
+      </span>}
+      {showSaveStatus && saveState === 'error' && <UiButton onClick={() => void persist()}>Retry save</UiButton>}
+      <UiButton onClick={() => {
         appearance.resetAppearance()
         void persist({ theme: 'system', skin: 'classic', font: 'roboto-condensed', primaryTheme: 'blue', density: 'comfortable', radius: 'medium', shadow: 'soft', animations: true })
-      }}>Reset to Default</button>
+      }}>Reset to Default</UiButton>
     </div>
   </section>
 }

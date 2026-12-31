@@ -456,6 +456,37 @@ class PlatformTest extends TestCase
         ])->assertUnprocessable();
     }
 
+    public function test_plan_creation_and_tenant_service_overrides_include_email_permanently(): void
+    {
+        $this->signInPlatformAdmin('svc-plan-ui');
+        $this->postJson('/api/platform/plans', [
+            'code' => 'BADFEATURE', 'name' => 'Bad feature', 'features' => ['unknown_service' => true],
+        ])->assertUnprocessable();
+        $this->assertFalse(Plan::query()->where('code', 'BADFEATURE')->exists());
+        $plan = $this->postJson('/api/platform/plans', [
+            'code' => 'SERVICEPLAN', 'name' => 'Services',
+            'features' => ['attendance_machine' => true, 'service_ai' => true, 'service_email' => false, 'service_sms' => false],
+        ])->assertCreated()->assertJsonPath('features.attendance_machine', true)
+            ->assertJsonPath('features.service_ai', true)->assertJsonPath('features.service_email', true)
+            ->assertJsonPath('features.service_sms', false);
+        $planUlid = $plan->json('ulid');
+        $tenant = $this->postJson('/api/platform/tenants', $this->tenantPayload('svcplan', $planUlid))->assertCreated();
+        $path = '/api/platform/tenants/'.$tenant->json('ulid');
+        $this->assertContains('attendance_machine', $this->getJson($path)->assertOk()->json('entitlements.features'));
+        $this->putJson($path.'/features/service_sms', ['enabled' => true, 'reason' => 'Approved addon'])->assertOk()->assertJsonPath('effective', true);
+        $this->putJson($path.'/features/attendance_machine', ['enabled' => false, 'reason' => 'Temporary restriction'])->assertOk()->assertJsonPath('effective', false);
+        $this->deleteJson($path.'/features/attendance_machine', ['reason' => 'Use plan again'])->assertOk();
+        $detail = $this->getJson($path)->assertOk()->json('entitlements.features');
+        $this->assertContains('attendance_machine', $detail);
+        $this->assertContains('service_email', $detail);
+        $this->putJson($path.'/features/service_email', ['enabled' => false, 'reason' => 'Not overrideable'])->assertUnprocessable();
+        $this->putJson('/api/platform/plans/'.$planUlid.'/features', [
+            'features' => ['attendance_machine' => true, 'service_email' => false],
+        ])->assertOk()->assertJsonPath('features.service_email', true);
+        $this->putJson($path.'/subscription', ['plan_ulid' => $planUlid, 'status' => SubscriptionStatus::Suspended->value])->assertOk();
+        $this->assertNotContains('service_email', $this->getJson($path)->assertOk()->json('entitlements.features'));
+    }
+
     public function test_assign_plan_features_and_limits(): void
     {
         $this->signInPlatformAdmin('plan-feat');

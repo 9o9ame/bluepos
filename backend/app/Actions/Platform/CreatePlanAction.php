@@ -19,6 +19,11 @@ class CreatePlanAction
     public function execute(array $data): Plan
     {
         $code = strtoupper(trim($data['code']));
+        foreach (array_keys($data['features'] ?? []) as $key) {
+            if (! FeatureCatalogue::isValid($key)) {
+                throw ValidationException::withMessages(['features' => 'Unknown feature key.']);
+            }
+        }
 
         return DB::transaction(function () use ($data, $code): Plan {
             if (Plan::query()->where('code', $code)->exists()) {
@@ -39,7 +44,7 @@ class CreatePlanAction
                 PlanFeature::query()->create([
                     'plan_id' => $plan->id,
                     'feature_key' => $feature,
-                    'enabled' => false,
+                    'enabled' => FeatureCatalogue::alwaysIncluded($feature) || (bool) ($data['features'][$feature] ?? false),
                 ]);
             }
 

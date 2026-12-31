@@ -51,3 +51,15 @@ test('explicit placement flips if it would clip the popup', () => {
   assert.equal(pos.openUp, true)
   assertInside(pos, viewport)
 })
+
+const layerSource = await readFile(new URL('../src/components/ui/uiLayers.ts', import.meta.url), 'utf8')
+const layerJS = ts.transpileModule(layerSource, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText
+const { UI_LAYER, dropdownAboveModal } = await import('data:text/javascript;base64,' + Buffer.from(layerJS).toString('base64'))
+test('modal-owned dropdown renders above its dialog but below the next nested dialog', () => {
+  assert.equal(dropdownAboveModal(UI_LAYER.modal), UI_LAYER.modalDropdown)
+  assert.ok(UI_LAYER.modal < UI_LAYER.modalDropdown && UI_LAYER.modalDropdown < UI_LAYER.nestedModal)
+  assert.equal(dropdownAboveModal(UI_LAYER.nestedModal), UI_LAYER.nestedDropdown)
+  assert.ok(UI_LAYER.nestedModal < UI_LAYER.nestedDropdown && UI_LAYER.nestedDropdown < UI_LAYER.deepModal)
+  assert.equal(dropdownAboveModal(UI_LAYER.deepModal), UI_LAYER.deepDropdown)
+  assert.equal(dropdownAboveModal(UI_LAYER.thirdModal), UI_LAYER.thirdDropdown)
+})

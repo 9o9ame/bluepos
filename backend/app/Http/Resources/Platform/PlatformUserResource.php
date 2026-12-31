@@ -32,6 +32,10 @@ class PlatformUserResource extends JsonResource
                 'enabled' => app(PlatformMfaPolicy::class)->enabled(),
             ],
             'permissions' => $this->permissionKeys(),
+            'appearance' => $this->when(
+                $request->user('platform')?->is($this->resource) ?? false,
+                fn () => $this->resolvedAppearancePreferences(),
+            ),
             'roles' => $this->whenLoaded('roles', fn () => $this->roles->map(fn ($role) => [
                 'ulid' => $role->ulid,
                 'code' => $role->code,

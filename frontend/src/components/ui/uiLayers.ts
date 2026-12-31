@@ -16,3 +16,13 @@ export const UI_LAYER = {
   thirdDropdown: 5850,
   feedback: 6000,
 } as const
+
+export function dropdownAboveModal(zIndex: number): number {
+  const layers = [
+    [UI_LAYER.modal, UI_LAYER.modalDropdown],
+    [UI_LAYER.nestedModal, UI_LAYER.nestedDropdown],
+    [UI_LAYER.deepModal, UI_LAYER.deepDropdown],
+    [UI_LAYER.thirdModal, UI_LAYER.thirdDropdown],
+  ]
+  return layers.find(([modal])=>modal===zIndex)?.[1] ?? zIndex + (UI_LAYER.modalDropdown - UI_LAYER.modal)
+}

@@ -63,20 +63,38 @@ final class PlatformServiceIntegrationTest extends TestCase
         $this->postJson('/api/platform/auth/logout')->assertOk();
 
         $this->signInOwner('service-no-entitlement')->assertOk();
-        $this->getJson('/api/settings/service-integrations')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/settings/service-integrations')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.service', 'email');
         $this->getJson($base)->assertUnauthorized();
         $this->putJson($base.'/ai', ['provider' => 'openai', 'credentials' => ['api_key' => 'blocked'], 'enabled' => false])->assertUnauthorized();
 
         $tenant = app(TenantContext::class)->tenant();
         TenantFeatureOverride::query()->create(['tenant_id' => $tenant->id, 'feature_key' => 'service_ai', 'enabled' => true, 'reason' => 'Test entitlement']);
-        $result = $this->getJson('/api/settings/service-integrations')->assertOk()->assertJsonCount(1, 'data')
+        $result = $this->getJson('/api/settings/service-integrations')->assertOk()->assertJsonCount(2, 'data')
             ->assertJsonPath('data.0.service', 'ai')->assertJsonPath('data.0.configured_and_allowed', true);
         $this->assertStringNotContainsString('synthetic-access-key', $result->getContent());
         $this->assertSame('synthetic-access-key', app(ServiceIntegrationAccess::class)->resolve('ai')->credentials['api_key']);
         $this->restrictCurrentMembershipWithoutPermission('integrations.ai.use');
-        $this->getJson('/api/settings/service-integrations')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/settings/service-integrations')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.service', 'email');
         $this->postJson('/api/auth/logout')->assertOk();
         $this->signInOwner('service-other-tenant')->assertOk();
+        $this->getJson('/api/settings/service-integrations')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.service', 'email');
+    }
+
+    public function test_available_services_shows_attendance_setup_only_for_entitled_and_permitted_tenant(): void
+    {
+        $this->signInOwner('attendance-service-menu')->assertOk();
+        $tenant = app(TenantContext::class)->tenant();
+        // Historical email opt-out is no longer applied; this does not
+        // bypass provider activation or explicit user permission.
+        TenantFeatureOverride::query()->create(['tenant_id' => $tenant->id, 'feature_key' => 'service_email', 'enabled' => false, 'reason' => 'Legacy override']);
+        $this->getJson('/api/settings/service-integrations')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.service', 'email')->assertJsonPath('data.0.configured_and_allowed', false);
+        TenantFeatureOverride::query()->create(['tenant_id' => $tenant->id, 'feature_key' => 'attendance_machine', 'enabled' => true, 'reason' => 'Test attendance']);
+        $this->getJson('/api/settings/service-integrations')->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.1.service', 'attendance_machine')->assertJsonPath('data.1.can_manage', true);
+        TenantFeatureOverride::query()->where('tenant_id', $tenant->id)->where('feature_key', 'attendance_machine')->update(['enabled' => false]);
+        $this->getJson('/api/settings/service-integrations')->assertOk()->assertJsonCount(1, 'data');
+        $this->restrictCurrentMembershipWithoutPermission('integrations.email.use');
         $this->getJson('/api/settings/service-integrations')->assertOk()->assertJsonCount(0, 'data');
     }
 
@@ -171,7 +189,7 @@ final class PlatformServiceIntegrationTest extends TestCase
         $this->postJson('/api/platform/auth/logout')->assertOk();
         $this->attachTrustedDevice((int) $first->id);
         $this->postJson('/api/auth/login', ['tenant_code' => $first->code, 'username' => 'owner', 'password' => 'password123'])->assertOk();
-        $this->getJson('/api/settings/service-integrations')->assertOk()->assertJsonPath('data.0.configured_and_allowed', true);
+        $this->getJson('/api/settings/service-integrations')->assertOk()->assertJsonPath('data.1.service', 'whatsapp')->assertJsonPath('data.1.configured_and_allowed', true);
         $resolved = app(ServiceIntegrationAccess::class)->resolveWhatsapp();
         $this->assertSame('333', $resolved['phone_number_id']);
         $this->assertSame('meta-fixture', $resolved['access_token']);
