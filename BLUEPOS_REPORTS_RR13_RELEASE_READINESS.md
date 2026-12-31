@@ -1,6 +1,8 @@
 # BluePOS Reports — RR-13 release-readiness gate (2026-11-08)
 
-**Branch:** `feature/reports`. **Status:** NOT RELEASE APPROVED. The draft PR remains unmerged; neither `main` nor production must be changed before explicit user review.
+**Status: NOT COMMERCIAL RELEASE APPROVED (updated 2026-12-31).** The tested report, inventory pilot and barcode changes are merged to main at `d0302148`; all twelve web feature/fix branches have zero unique commits. Production deployment remains prohibited without approval. The original November scope is preserved below for context.
+
+Current verification: local ALPHA synthetic dataset on `5423f708` returned 44/44 report variants successfully and reconciled the reported net sales, commission and invoice aging; local browser acceptance pending. Actual Chromium populated fixtures verified 54 shared and 70 specialized layouts across 320/375/768/1366/1920 widths, with tested complete PDF output across affected reports. See standalone QA documents for exact evidence. Remaining commercial gates are purchase/inventory GL reconciliation policy, controlled lot activation and operational/physical acceptance, printer/scanner calibration and client reference acceptance. Service UI is on hold.
 
 ## Validated automated scope
 
@@ -20,19 +22,19 @@ These checks are necessary but do not independently prove all report PDF output 
 | Area | Blocker | Required resolution |
 | --- | --- | --- |
 | RR-4 Sales & Stock | Sale/purchase and both return source-linked line values and period revision deltas implemented and regression verified (42 tests / 707 assertions); header-only purchase charges intentionally unallocated | Browser/PDF/print reference acceptance; preserve line value vs whole invoice and stock cost distinctions |
-| RR-6 Outstanding Balances | Invoice-level allocations and reliable due-date aging/current vs future due are missing | Implement verified settlement allocations and test posted/reversed receipts without fabricating due amounts |
-| RR-9 Salesman Commissions | Approved report-only net-sales percentage implemented; no payout requested | Validate [configured rate snapshots, posted net sales, returns and amendments](BLUEPOS_SALESMAN_COMMISSIONS.md) against CI and user browser acceptance. |
-| RR-11 Expiry Stock | No lot-level remaining quantity or allocations from sales, returns, adjustments and transfers | Implement coordinated append-only lot inventory with warehouse/tenant locking, posting, returns, FEFO and reconciliation before releasing available-expiry-stock report |
-| RR-12 Barcode Printing | Real label alignment, native print selection and scanner tests not automatically verified | User must compare browser/print previews and physical labels to reference; native print bridge separate |
+| RR-6 Outstanding Balances | Verified invoice allocations and due-date aging implemented; ALPHA test due 95.50 confirmed | Populated browser/print reference acceptance and additional real-client scenarios |
+| RR-9 Salesman Commissions | Net-sales percentage implemented and actual ALPHA commission verified; report only | Any payout/approval/JV rules require separate business approval |
+| RR-11 Expiry Stock | Verified lot allocations, FEFO/manual selection, returns, revisions, count and projection repair merged as gated pilot | Keep activation OFF until operational acceptance; unsupported source changes and unknown historical lots remain guarded |
+| RR-12 Barcode Printing | Actual Chromium PDF geometry/software decoding and atomic label queue verified | Physical label alignment, printer/scanner acceptance; native printer bridge separate |
 | RR-2–RR-10 reference parity | Browser/PDF layout, export pages and exact reference formats not completely user accepted | Guided screenshot/print comparison and focused adjustments, preserving frozen UI |
 
-## Final user acceptance before any merge
+## Final user acceptance before commercial release
 
-1. Pull `feature/reports` only after verifying a clean working tree and synchronized branch.
+1. Pull latest tested `main` after verifying a clean working tree; run additive safe migrations as applicable.
 2. Verify permissions for owner, authorized report role and restricted role; confirm tenant/branch/warehouse switching does not leak cached reports.
 3. Compare actual report output to supplied reference screenshots/PDFs, with intentional differences for unavailable source data explicitly labeled.
 4. Review sales/return/stock/accounting totals with representative posted, amended and reversed cases; ensure all financial values retain required decimal precision.
 5. Test CSV formula escaping, print/PDF pagination, barcode label counts and physical printer margins.
-6. Review draft PR and all changes; do **not** merge until explicit user approval, all mandatory gate checks pass, and remaining release blockers are resolved or the release scope is explicitly reduced.
+6. Review all changes and remaining release blockers; do **not** deploy or activate production features until explicit user approval and required acceptance.
 
 **Forbidden:** `migrate:fresh`, `db:wipe`, `truncate`, `drop`, rewriting frozen report UIs, force-pushing, unapproved merge or deployments.

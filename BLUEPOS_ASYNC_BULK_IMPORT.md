@@ -29,6 +29,14 @@
 - No tenant-global unique-name constraint or destructive rename/deduplication migration was added. Focused regression test candidates cover duplicate product names, stock/price immutability, duplicate account names across party categories, tenant isolation and mixed unique rows.
 - GitHub connector cannot execute PHP tests. Run updated `PlatformTenantImportTest.php` on `bluepos_test` before approval or production deployment.
 
+## 2026-12-31 measured synthetic worker benchmark
+
+Disposable PostgreSQL 17.12 and PHP 8.4.29; exact main source 5423f708. Authenticated async upload of a synthetic 4,477-source-row XLSX (198,879 bytes, 250 positive opening-stock rows); two actual database queue jobs processed 240 checkpoints, worker stopped cleanly, same source re-upload retained its original batch and checkpoints, restarted worker finished, completed re-upload proved unchanged results.
+
+- End-to-end 235.905 seconds; sum of worker elapsed time 228.153 seconds; sampled peak worker RSS approximately 73.4 MiB.
+- Exactly 4,475 created, 1 reused same source code, 1 skipped duplicate name, 0 failed; 250 opening postings exactly once, quantity 750.000000 and stock value 9,375.0000. Repeat source did not add rows, stock, journals or duplicate products; 0 failed and residual queue jobs. 43 assertions passed.
+- Synthetic fixture and disposable environment only; actual customer input, full positive opening stock, production queue hosting and 10k/100k throughput not measured. No throughput SLA or 100k capability implied.
+
 ## Production prerequisites
 
 1. Apply additive migration after deployment and backup review, without refreshing/truncating production DB.

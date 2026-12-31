@@ -1,3 +1,15 @@
+## 2026-12-31 — BluePOS web QA and release-readiness checkpoint
+
+- All twelve remote web feature/fix branches have zero commits ahead of main after verified fast-forward merges; latest tested code: `d030214843ab2f1701d03a3ee1c81ea7caba2dcb` (PR #28, CI run 52973025676, both jobs green). No production deployment, mobile changes, or historical journal rewrite.
+- Existing local ALPHA/`bluepos_dev` updated to `5423f708` and retested with actual synthetic transactions (10 products, 3 customers/suppliers/salesmen, 8 purchases, 14 sales, 4 sales returns, 2 purchase returns, opening stock, vouchers and adjustments). All 44 report variants returned successfully; ten QA products net sales 12,991.0637, gross profit 3,426.2015, commission 827.9625, mapped customer due 95.50 and exact late product #003084 search verified. Actual local browser visual acceptance remains pending; printed/Chromium fixtures are separate.
+- Shared daily reports, server-backed options, compact pagination, report scope/branch switching, 54 populated shared-view checks and 70 specialized preview checks fixed and merged. Multi-page PDF clipping, Top Special Format 1 columns and General Journal decimals fixed; see standalone QA docs. Barcode queue, label preview/print parity and software PDF decoding passed, but physical printer/scanner calibration remains pending.
+- Real disposable PostgreSQL import benchmark exercised 4,477 synthetic XLSX rows with 250 opening-stock postings and worker restart/replay: 4,475 created, 1 reused, 1 duplicate skipped, zero failed, no duplicated stock. End-to-end 235.905s, worker 228.153s; no production throughput or 100k-source guarantee.
+- Batch/expiry workflows and immutable projection repair are merged as a gated pilot. Activation remains OFF pending operational acceptance. Historical unclassified stock is not guessed; unsupported source changes fail closed.
+- Accounting blocker: local ALPHA four control settings were approved and configured only for future test postings; old journals remained untouched. Purchase clearing currently receives purchase debits even when Inventory Control/COGS are configured. Perpetual inventory posting and landed/tax account mapping policy await explicit decision; do not equate balanced journals to reconciled inventory GL.
+- Service Integrations/Attendance UI redesign and real device acceptance on hold at user direction; actual offline POS PLUS native screen audit blocked by Windows privilege mismatch (no Mart data touched).
+
+---
+
 ## 2026-12-31 — Populated Alpha report reconciliation and usable selectors
 
 - Local ALPHA/bluepos_dev synthetic QA created 10 products, suppliers/customers/salesmen, posted purchases/sales/returns/vouchers, opening stock and adjustments. Existing tenant kept; four user-approved control accounts configured for future transactions only; no historical journal rewrite. 44 report variant endpoints responded. Confirmed daily net product sales understated by 8.9387 due to actual return header discount; first-500 catalogue cap hid new products; oversized three-child paginator used two-column form grid.

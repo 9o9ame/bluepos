@@ -11,14 +11,14 @@ git switch main
 git pull --ff-only origin main
 cd C:\laragon\www\bluepos\backend
 php artisan bluepos:migrate-safe
-cd C:\laragon\www\bluepos\frontend
-npm run build
 ```
 
+Ordinary local updates do not require a repeated frontend build; run the production build at approved deployment time. Attendance/service UI redesign and physical acceptance are currently on hold.
+
 ## Super Admin
-1. Open **Settings → Attendance Machine**, select tenant, give a reason and click **Allow Attendance Machine** (or Disable/Use Plan Access). Plans → Features can also grant the feature.
+1. Open **Plans → Create or View/Edit Plan → Included Services**, select Attendance Machine, or **Tenants → tenant → Services / Access → Edit access** to Allow/Disable/Use Plan with a reason.
 2. **Settings → Service Integrations** manages encrypted provider settings. The platform does not need tenant machine credentials.
-3. Tenant must refresh its session after access changes; grant appropriate `attendance.view` and `attendance.manage` tenant roles.
+3. Tenant must refresh its session through **Administration → Available Services → Refresh access** after access changes; grant appropriate `attendance.view` and `attendance.manage` tenant roles.
 
 ## Tenant — local Laragon installation
 1. **Administration → Attendance Machine → Add Device**. Set device name, Hikvision vendor/model, connection type, actual machine LAN IPv4 address, port, ISAPI HTTP/HTTPS, machine username and password; Save Device. Password is write-only and never displayed after saving; leave existing credentials blank to retain them. Changing network settings requires re-entering credentials and revokes old pairing.
