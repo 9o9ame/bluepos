@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthProvider'
 import { updateAppearance } from '../../api/auth'
 import { UiSelect } from '../../components/ui/UiSelect'
@@ -52,6 +52,7 @@ export function AppearanceSettingsControls({
   showSaveStatus?: boolean
 }) {
   const appearance = useAppearance()
+  const controlId = useId()
   const [notificationTone, setNotificationTone] = useState(() => notificationToneKey ? localStorage.getItem(notificationToneKey) || '07' : '07')
   useEffect(() => { if (notificationToneKey) setNotificationTone(localStorage.getItem(notificationToneKey) || '07') }, [notificationToneKey])
   const { theme, skin, font, primaryTheme, density, radius, shadow, animations } = appearance
@@ -74,7 +75,7 @@ export function AppearanceSettingsControls({
       <div className="appearance-settings-heading">{label}</div>
       <div className="appearance-option-row" role="radiogroup" aria-label={label}>
         {options.map((option) => <label key={option.value} className={`appearance-choice${value === option.value ? ' is-selected' : ''}`}>
-          <input className="appearance-choice-input" type="radio" name={`appearance-${key}`} value={option.value} checked={value === option.value}
+          <input className="appearance-choice-input" type="radio" name={`${controlId}-appearance-${key}`} value={option.value} checked={value === option.value}
             onChange={() => { select(option.value); void persist({ [key]: option.value }) }} />
           <span>{option.label}</span>
         </label>)}
@@ -91,24 +92,25 @@ export function AppearanceSettingsControls({
     <div className="appearance-settings-group">
       <div className="appearance-settings-heading">UI Animations</div>
       <div className="appearance-option-row">
-        <label className={`appearance-choice${animations ? ' is-selected' : ''}`}><input className="appearance-choice-input" type="radio" name="appearance-animations" checked={animations} onChange={() => { appearance.setAnimations(true); void persist({ animations: true }) }} /><span>On</span></label>
-        <label className={`appearance-choice${!animations ? ' is-selected' : ''}`}><input className="appearance-choice-input" type="radio" name="appearance-animations" checked={!animations} onChange={() => { appearance.setAnimations(false); void persist({ animations: false }) }} /><span>Off</span></label>
+        <label className={`appearance-choice${animations ? ' is-selected' : ''}`}><input className="appearance-choice-input" type="radio" name={`${controlId}-appearance-animations`} checked={animations} onChange={() => { appearance.setAnimations(true); void persist({ animations: true }) }} /><span>On</span></label>
+        <label className={`appearance-choice${!animations ? ' is-selected' : ''}`}><input className="appearance-choice-input" type="radio" name={`${controlId}-appearance-animations`} checked={!animations} onChange={() => { appearance.setAnimations(false); void persist({ animations: false }) }} /><span>Off</span></label>
       </div>
     </div>
     <div className="appearance-settings-group">
       <div className="appearance-settings-heading">Interface Style</div>
       <div className="appearance-skin-grid" role="radiogroup" aria-label="Interface style">
         {SKIN_OPTIONS.map((option) => <label key={option.value} className={`appearance-skin-card${skin === option.value ? ' is-selected' : ''}`}>
-          <input type="radio" name="appearance-skin" value={option.value} checked={skin === option.value}
+          <input type="radio" name={`${controlId}-appearance-skin`} value={option.value} checked={skin === option.value}
             onChange={() => { appearance.setSkin(option.value); void persist({ skin: option.value }) }} />
           <span className="appearance-skin-title">{option.label}</span><span className="appearance-skin-description">{option.description}</span>
         </label>)}
       </div>
     </div>
     <div className="appearance-settings-group">
-      <label className="appearance-settings-heading" htmlFor="appearance-font">Font Family</label>
+      <label className="appearance-settings-heading" htmlFor={`${controlId}-appearance-font`}>Font Family</label>
       <UiSelect
         triggerClassName="desktop-select"
+        id={`${controlId}-appearance-font`}
         aria-label="Font Family"
         menuZIndex={menuZIndex}
         value={font}
