@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '../api/client'
+import { ReportPagination } from '../components/reports/ReportPagination'
 import { ReportViewerToolbar } from '../components/reports/ReportViewerToolbar'
 import { UiButton } from '../components/ui/UiButton'
 import { UiDatePicker } from '../components/ui/UiDatePicker'
@@ -52,7 +53,7 @@ export function InactiveCustomersReportPage(){
   const [zoom,setZoom]=useState(100)
   const paper=useRef<HTMLElement>(null)
   const query=useQuery({
-    queryKey:[session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,'reports','inactive-customers',asOf,minDays,maxDays,includeNever,havingBalanceOnly,area,selected,page],
+    queryKey:[session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports','inactive-customers',asOf,minDays,maxDays,includeNever,havingBalanceOnly,area,selected,page],
     queryFn:()=>apiFetch<Result>('/api/reports/accounts/inactive-customers?'+new URLSearchParams({
       as_of:asOf,min_days:String(minDays),max_days:String(maxDays),
       include_never:includeNever?'1':'0',having_balance_only:havingBalanceOnly?'1':'0',q:selected,area:area.trim(),page:String(page),per_page:'100',
@@ -111,10 +112,7 @@ export function InactiveCustomersReportPage(){
       </table>
       <p>{report.meta.definition} Export contains current page only.</p>
     </article>}
-    {report&&<div className="dba-actions">
-      <UiButton label="Previous" disabled={page<=1||query.isFetching} onClick={()=>setPage(p=>Math.max(1,p-1))}/>
-      <span>Page {report.meta.current_page} / {report.meta.last_page}</span>
-      <UiButton label="Next" disabled={page>=report.meta.last_page||query.isFetching} onClick={()=>setPage(p=>p+1)}/>
-    </div>}
+    {report&&<ReportPagination page={report.meta.current_page} lastPage={report.meta.last_page}
+      busy={query.isFetching} onPageChange={setPage}/>}
   </section>
 }

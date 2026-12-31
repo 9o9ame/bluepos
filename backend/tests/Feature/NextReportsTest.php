@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Authz\PermissionService;
 use App\Models\Product;
 use App\Models\StockBalance;
 use App\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class NextReportsTest extends TestCase
@@ -24,6 +27,85 @@ class NextReportsTest extends TestCase
         ] as $url) {
             $this->getJson($url.'?from=2026-11-04&to=2026-11-04')->assertUnauthorized();
         }
+    }
+
+    public function test_report_option_search_pagination_and_hydration_with_large_catalogues(): void
+    {
+        $this->getJson('/api/reports/next/options?resource=products')->assertUnauthorized();
+        $this->signInOwner('next-options-large')->assertOk();
+        $context = app(TenantContext::class);
+        $tenant = $context->tenantId();
+        $unitId = DB::table('units')->where('tenant_id', $tenant)->value('id');
+        $accountType = DB::table('account_types')->where('tenant_id', $tenant)->value('id');
+        $products = []; $accounts = [];
+        for ($i = 1; $i <= 525; $i++) {
+            $products[] = [
+                'tenant_id'=>$tenant, 'ulid'=>(string) Str::ulid(), 'product_number'=>sprintf('%06d', $i),
+                'name'=>$i === 525 ? 'Last 100%_special' : 'Product '.$i, 'sku'=>'SKU-'.$i,
+                'base_unit_id'=>$unitId, 'tax_percent'=>'0', 'status'=>'active',
+                'created_by'=>$context->userId(),
+            ];
+            $accounts[] = [
+                'tenant_id'=>$tenant, 'ulid'=>(string) Str::ulid(), 'code'=>sprintf('TEST%06d', $i),
+                'name'=>$i === 525 ? 'ZZZ Last 100%_special' : 'ZZZ Common account',
+                'account_type_id'=>$accountType, 'is_active'=>true,
+            ];
+        }
+        $products[524]['product_number'] = '003084';
+        DB::table('products')->insert($products);
+        DB::table('accounts')->insert($accounts);
+
+        // The report reader need not have access to catalogue management.
+        $this->restrictCurrentMembershipWithoutPermission('products.view');
+        $role = $context->membership()->roles()->firstOrFail();
+        $role->permissions()->sync(DB::table('permissions')
+            ->whereIn('key',['reports.inventory','reports.accounting'])->pluck('id')
+            ->mapWithKeys(fn ($id) => [$id => ['ulid'=>(string) Str::ulid()]])->all());
+        app(PermissionService::class)->clearCache();
+        $this->assertFalse(app(PermissionService::class)->can('accounts.view'));
+        $this->assertFalse(app(PermissionService::class)->can('products.view'));
+
+        $base = '/api/reports/next/options?resource=';
+        foreach (['products'=>$products, 'accounts'=>$accounts] as $resource=>$fixtures) {
+            $seen = []; $page = 1;
+            do {
+                $response = $this->getJson($base.$resource.'&page='.$page)->assertOk();
+                $this->assertLessThanOrEqual(75, count($response->json('items')));
+                $this->assertNoInternalIds($response->json());
+                foreach ($response->json('items') as $item) {
+                    $this->assertArrayNotHasKey($item['ulid'], $seen);
+                    $seen[$item['ulid']] = true;
+                }
+                $page = $response->json('next_page');
+            } while ($page !== null);
+            foreach ($fixtures as $fixture) {
+                $this->assertArrayHasKey($fixture['ulid'], $seen);
+            }
+            $last = $fixtures[524]['ulid'];
+            $this->getJson($base.$resource.'&q='.urlencode('100%_special'))->assertOk()
+                ->assertJsonCount(1,'items')->assertJsonPath('items.0.ulid',$last);
+            $this->getJson($base.$resource.'&q='.urlencode('nonmatching').'&selected_ulid='.$last)->assertOk()
+                ->assertJsonPath('selected.ulid',$last);
+        }
+        $this->getJson($base.'products&q='.urlencode('#003084'))->assertOk()
+            ->assertJsonCount(1,'items')->assertJsonPath('items.0.ulid',$products[524]['ulid']);
+        $this->getJson($base.'products&q=sku-525')->assertOk()
+            ->assertJsonCount(1,'items')->assertJsonPath('items.0.ulid',$products[524]['ulid']);
+        $this->getJson($base.'accounts&q=test000525')->assertOk()
+            ->assertJsonCount(1,'items')->assertJsonPath('items.0.ulid',$accounts[524]['ulid']);
+        $this->getJson($base.'products&page=-1')->assertUnprocessable();
+        $this->getJson($base.'products&q='.urlencode(str_repeat('a',181)))->assertUnprocessable();
+
+        $this->postJson('/api/auth/logout')->assertOk();
+        $this->signInOwner('next-options-foreign')->assertOk();
+        foreach (['products'=>$products, 'accounts'=>$accounts] as $resource=>$fixtures) {
+            $this->getJson($base.$resource.'&q='.urlencode('100%_special'))->assertOk()
+                ->assertJsonCount(0,'items');
+            $this->getJson($base.$resource.'&selected_ulid='.$fixtures[524]['ulid'])->assertNotFound();
+        }
+        $this->restrictCurrentMembershipWithoutPermission('reports.accounting');
+        $this->getJson($base.'accounts')->assertForbidden();
+        $this->getJson($base.'products')->assertOk();
     }
 
     public function test_dates_and_tenant_scoped_ulid_filters_are_validated(): void

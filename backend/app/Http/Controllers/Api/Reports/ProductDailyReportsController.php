@@ -2,24 +2,13 @@
 
 namespace App\Http\Controllers\Api\Reports;
 
-use App\Actions\Purchases\BuildPurchaseEffectiveSnapshotAction;
-use App\Actions\Purchases\BuildPurchaseReturnEffectiveSnapshotAction;
-use App\Actions\Sales\BuildSaleEffectiveSnapshotAction;
-use App\Actions\Sales\BuildSaleReturnEffectiveSnapshotAction;
 use App\Authz\PermissionService;
-use App\Enums\PurchaseInvoiceStatus;
-use App\Enums\PurchaseReturnStatus;
-use App\Enums\SaleReturnStatus;
-use App\Enums\SaleStatus;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
-use App\Models\PurchaseInvoice;
-use App\Models\PurchaseReturn;
-use App\Models\Sale;
-use App\Models\SaleReturn;
+use App\Reports\PostedStockTradeValues;
 use App\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -32,10 +21,7 @@ class ProductDailyReportsController extends Controller
 {
     public function __construct(
         private readonly PermissionService $permissions,
-        private readonly BuildSaleEffectiveSnapshotAction $saleSnapshots,
-        private readonly BuildSaleReturnEffectiveSnapshotAction $saleReturnSnapshots,
-        private readonly BuildPurchaseEffectiveSnapshotAction $purchaseSnapshots,
-        private readonly BuildPurchaseReturnEffectiveSnapshotAction $purchaseReturnSnapshots,
+        private readonly PostedStockTradeValues $tradeValues,
     ) {}
 
     private function authorizeReport(): void
@@ -65,7 +51,7 @@ class ProductDailyReportsController extends Controller
         $products = $this->products($context, $filters);
         $stock = $this->stockFacts($context, $filters, $products);
         $canViewSales = $this->permissions->can('reports.accounting');
-        $trade = $canViewSales ? $this->saleFacts($context, $filters, $products) : [];
+        $trade = $canViewSales ? $this->periodTrade($context, $filters, $products, false) : [];
         $canViewCost = $this->permissions->can('inventory.view');
         foreach ($trade as $productId => $sale) {
             if (! isset($stock[$productId])) {
@@ -76,23 +62,25 @@ class ProductDailyReportsController extends Controller
                     'opening_quantity' => '0.000000',
                     'period_change' => '0.000000', 'closing_quantity' => '0.000000',
                     'movements' => [], 'cost_of_sales' => '0.0000',
-                    'cost_sale_quantity' => '0.000000', 'missing_cost' => true,
+                    'cost_sale_quantity' => '0.000000', 'purchase_quantity' => '0.000000',
+                    'missing_cost' => $sale['net_sale_value'] === null,
                 ];
             }
         }
         foreach ($stock as $productId => &$row) {
             $sale = $trade[$productId] ?? null;
-            $row['sale_quantity'] = $canViewSales ? ($sale['sale_quantity'] ?? '0.000000') : null;
-            $row['sale_amount'] = $canViewSales ? ($sale['sale_amount'] ?? '0.0000') : null;
-            $verified = $canViewCost && $sale
-                && ! $sale['amount_unavailable'] && ! $row['missing_cost']
-                && bccomp($row['cost_sale_quantity'], $sale['sale_quantity'], 6) === 0;
+            $row['sale_quantity'] = $canViewSales ? $row['cost_sale_quantity'] : null;
+            $row['sale_amount'] = $canViewSales ? ($sale === null ? '0.0000' : $sale['net_sale_value']) : null;
+            $verified = $canViewCost && $sale !== null
+                && $sale['net_sale_value'] !== null && ! $row['missing_cost'];
             $row['gross_profit'] = $verified
-                ? bcsub($sale['sale_amount'], $row['cost_of_sales'], 4) : null;
-            if (! $canViewCost) {
+                ? bcsub($sale['net_sale_value'], $row['cost_of_sales'], 4) : null;
+            if (! $canViewCost || $row['missing_cost']) {
                 $row['cost_of_sales'] = null;
                 $row['missing_cost'] = true;
             }
+            // Internal aggregation only; purchase quantity is exposed by the grouped report.
+            unset($row['purchase_quantity']);
         }
         unset($row);
         $rows = array_values($stock);
@@ -106,6 +94,7 @@ class ProductDailyReportsController extends Controller
             'limitations' => [
                 'Quantity is in base units. Opening plus signed period movements equals closing.',
                 'Stock cost is based on movement cost snapshots, not current product purchase rates.',
+                'Net sales use verified original postings plus signed revision-date deltas; unavailable source amounts are not estimated.',
                 'Report is scoped to the currently selected branch and warehouse.',
             ],
         ]);
@@ -120,8 +109,7 @@ class ProductDailyReportsController extends Controller
         $filters = $this->filters($request, $context, true);
         $products = $this->products($context, $filters);
         $stock = $this->stockFacts($context, $filters, $products);
-        $trade = $this->saleFacts($context, $filters, $products);
-        $purchases = $this->purchaseFacts($context, $filters, $products);
+        $trade = $this->periodTrade($context, $filters, $products, true);
         $dimension = $filters['group_by'];
         $grouped = [];
         $totals = [
@@ -133,12 +121,14 @@ class ProductDailyReportsController extends Controller
             $ulid = $dimension === 'brand' ? $product->brand?->ulid : $product->category?->ulid;
             $label = $dimension === 'brand' ? $product->brand?->name : $product->category?->name;
             $key = $ulid ?? 'unassigned';
-            $amount = $trade[$product->id]['sale_amount'] ?? '0.0000';
-            $qty = $trade[$product->id]['sale_quantity'] ?? '0.000000';
-            $purchaseAmount = $purchases[$product->id]['purchase_amount'] ?? '0.0000';
-            $purchaseQty = $purchases[$product->id]['purchase_quantity'] ?? '0.000000';
+            $facts = $trade[$product->id] ?? null;
+            $amount = $facts === null ? '0.0000' : $facts['net_sale_value'];
+            $qty = $stock[$product->id]['cost_sale_quantity'] ?? '0.000000';
+            $purchaseAmount = $facts === null ? '0.0000' : $facts['net_purchase_value'];
+            $purchaseQty = $stock[$product->id]['purchase_quantity'] ?? '0.000000';
             $change = $stock[$product->id]['period_change'] ?? '0.000000';
-            if (bccomp($amount, '0', 4) === 0 && bccomp($qty, '0', 6) === 0
+            if ($amount !== null && $purchaseAmount !== null
+                && bccomp($amount, '0', 4) === 0 && bccomp($qty, '0', 6) === 0
                 && bccomp($purchaseAmount, '0', 4) === 0
                 && bccomp($purchaseQty, '0', 6) === 0
                 && bccomp($change, '0', 6) === 0) {
@@ -152,16 +142,16 @@ class ProductDailyReportsController extends Controller
                     'stock_change' => '0.000000', 'products' => 0,
                 ];
             }
-            $grouped[$key]['sale_amount'] = bcadd($grouped[$key]['sale_amount'], $amount, 4);
+            $grouped[$key]['sale_amount'] = $this->addAmount($grouped[$key]['sale_amount'], $amount);
             $grouped[$key]['sale_quantity'] = bcadd($grouped[$key]['sale_quantity'], $qty, 6);
             $grouped[$key]['stock_change'] = bcadd($grouped[$key]['stock_change'], $change, 6);
-            $grouped[$key]['purchase_amount'] = bcadd($grouped[$key]['purchase_amount'], $purchaseAmount, 4);
+            $grouped[$key]['purchase_amount'] = $this->addAmount($grouped[$key]['purchase_amount'], $purchaseAmount);
             $grouped[$key]['purchase_quantity'] = bcadd($grouped[$key]['purchase_quantity'], $purchaseQty, 6);
             $grouped[$key]['products']++;
-            $totals['sale_amount'] = bcadd($totals['sale_amount'], $amount, 4);
+            $totals['sale_amount'] = $this->addAmount($totals['sale_amount'], $amount);
             $totals['sale_quantity'] = bcadd($totals['sale_quantity'], $qty, 6);
             $totals['stock_change'] = bcadd($totals['stock_change'], $change, 6);
-            $totals['purchase_amount'] = bcadd($totals['purchase_amount'], $purchaseAmount, 4);
+            $totals['purchase_amount'] = $this->addAmount($totals['purchase_amount'], $purchaseAmount);
             $totals['purchase_quantity'] = bcadd($totals['purchase_quantity'], $purchaseQty, 6);
         }
         $rows = array_values($grouped);
@@ -172,9 +162,10 @@ class ProductDailyReportsController extends Controller
             'rows' => $rows, 'totals' => $totals,
             'basis' => 'posted_sales_and_returns_plus_stock_movements',
             'limitations' => [
-                'Sale amounts exclude reported sales tax and account for invoice-level discounts.',
+                'Net sales subtract actual posted returns after all discounts and exclude tax.',
+                'Original documents use document date; revisions are signed deltas on their recorded revision date. Missing source evidence makes applicable totals unavailable.',
                 'Purchase amounts reflect posted document line amounts excluding line taxes; invoice-level freight and charges are not allocated.',
-                'Stock changes include all movement types and are not sales or purchase quantities.',
+                'Sales and purchase quantities are net signed trade movements in base units, including free purchase units. Stock changes include all movement types.',
                 'Unassigned products form a separate group; company grouping uses the actual product brand.',
             ],
         ]);
@@ -189,7 +180,7 @@ class ProductDailyReportsController extends Controller
         $filters = $this->filters($request, $context);
         $products = $this->products($context, $filters);
         $stock = $this->stockFacts($context, $filters, $products);
-        $trade = $this->saleFacts($context, $filters, $products);
+        $trade = $this->periodTrade($context, $filters, $products, false);
         $rows = [];
         $totals = ['sale_amount' => '0.0000', 'sale_quantity' => '0.000000'];
         $costTotal = '0.0000';
@@ -198,37 +189,37 @@ class ProductDailyReportsController extends Controller
         foreach ($products as $product) {
             $sale = $trade[$product->id] ?? null;
             if ($sale === null) continue;
+            $amount = $sale['net_sale_value'];
             $cost = $stock[$product->id]['cost_of_sales'] ?? '0.0000';
-            $costQty = $stock[$product->id]['cost_sale_quantity'] ?? '0.000000';
-            $complete = ! ($stock[$product->id]['missing_cost'] ?? false)
-                && ! $sale['amount_unavailable']
-                && bccomp($costQty, $sale['sale_quantity'], 6) === 0;
-            $profit = $complete ? bcsub($sale['sale_amount'], $cost, 4) : null;
+            $qty = $stock[$product->id]['cost_sale_quantity'] ?? '0.000000';
+            // A verified amount-only revision legitimately has net quantity
+            // and movement cost zero; an unmatched source never implies profit.
+            $complete = ! ($stock[$product->id]['missing_cost'] ?? false) && $amount !== null;
+            $profit = $complete ? bcsub($amount, $cost, 4) : null;
+            $hasQty = bccomp($qty, '0', 6) !== 0;
             $rows[] = [
                 'product' => $this->productData($product),
-                'sale_quantity' => $sale['sale_quantity'],
-                'sale_amount' => $sale['sale_amount'],
+                'sale_quantity' => $qty,
+                'sale_amount' => $amount,
                 'cost_amount' => $complete ? $cost : null,
                 'gross_profit' => $profit,
-                'sale_rate' => bccomp($sale['sale_quantity'], '0', 6) !== 0
-                    ? bcdiv($sale['sale_amount'], $sale['sale_quantity'], 4) : null,
-                'cost_rate' => $complete && bccomp($sale['sale_quantity'], '0', 6) !== 0
-                    ? bcdiv($cost, $sale['sale_quantity'], 4) : null,
-                'margin_percent' => $profit !== null && bccomp($sale['sale_amount'], '0', 4) !== 0
-                    ? bcmul(bcdiv($profit, $sale['sale_amount'], 8), '100', 4) : null,
+                'sale_rate' => $amount !== null && $hasQty ? bcdiv($amount, $qty, 4) : null,
+                'cost_rate' => $complete && $hasQty ? bcdiv($cost, $qty, 4) : null,
+                'margin_percent' => $profit !== null && bccomp($amount, '0', 4) !== 0
+                    ? bcmul(bcdiv($profit, $amount, 8), '100', 4) : null,
                 'cost_verified' => $complete,
             ];
-            $totals['sale_quantity'] = bcadd($totals['sale_quantity'], $sale['sale_quantity'], 6);
-            $totals['sale_amount'] = bcadd($totals['sale_amount'], $sale['sale_amount'], 4);
+            $totals['sale_quantity'] = bcadd($totals['sale_quantity'], $qty, 6);
+            $totals['sale_amount'] = $this->addAmount($totals['sale_amount'], $amount);
             if ($complete) $costTotal = bcadd($costTotal, $cost, 4);
             else $allCostKnown = false;
         }
         usort($rows, static fn ($a, $b) => strcmp($a['product']['name'], $b['product']['name']));
         $totals['cost_amount'] = $allCostKnown ? $costTotal : null;
-        $totals['gross_profit'] = $allCostKnown ? bcsub($totals['sale_amount'], $costTotal, 4) : null;
+        $totals['gross_profit'] = $allCostKnown && $totals['sale_amount'] !== null ? bcsub($totals['sale_amount'], $costTotal, 4) : null;
         // Weighted aggregate unit rates and margin, not sums of per-product rates.
         $hasQuantity = bccomp($totals['sale_quantity'], '0', 6) !== 0;
-        $totals['sale_rate'] = $hasQuantity
+        $totals['sale_rate'] = $hasQuantity && $totals['sale_amount'] !== null
             ? bcdiv($totals['sale_amount'], $totals['sale_quantity'], 4) : null;
         $totals['cost_rate'] = $allCostKnown && $hasQuantity
             ? bcdiv($costTotal, $totals['sale_quantity'], 4) : null;
@@ -243,7 +234,7 @@ class ProductDailyReportsController extends Controller
             'limitations' => [
                 'Gross profit is operational product gross profit, not accounting net income.',
                 'Missing cost snapshots or mismatched stock quantities result in unavailable profit, never estimated cost.',
-                'Historical amendments and returned quantities are counted using their effective documents and stock movement snapshots.',
+                'Net quantity is signed sales/return movements; revenue uses verified original postings and signed revision-date deltas. Missing evidence makes applicable amounts and totals unavailable.',
             ],
         ]);
     }
@@ -330,7 +321,7 @@ class ProductDailyReportsController extends Controller
                     'closing_quantity' => '0.000000',
                     'movements' => [],
                     'cost_of_sales' => '0.0000', 'cost_sale_quantity' => '0.000000',
-                    'missing_cost' => false,
+                    'purchase_quantity' => '0.000000', 'missing_cost' => false,
                 ];
             }
             $opening = (string) $fact->opening_qty;
@@ -345,6 +336,9 @@ class ProductDailyReportsController extends Controller
                     $rows[$id]['movements'][$type] ?? '0.000000', $period, 6
                 );
             }
+            if (in_array($type, ['purchase', 'purchase_amendment', 'purchase_return', 'purchase_return_amendment'], true)) {
+                $rows[$id]['purchase_quantity'] = bcadd($rows[$id]['purchase_quantity'], $period, 6);
+            }
             if (in_array($type, ['sale', 'sale_amendment', 'sale_return', 'sale_return_amendment'], true)) {
                 $rows[$id]['cost_sale_quantity'] = bcsub($rows[$id]['cost_sale_quantity'], $period, 6);
                 $rows[$id]['cost_of_sales'] = bcsub($rows[$id]['cost_of_sales'], (string) $fact->period_cost, 4);
@@ -356,141 +350,19 @@ class ProductDailyReportsController extends Controller
     }
 
 
-    private function purchaseFacts(TenantContext $context, array $filters, Collection $products): array
+    private function periodTrade(TenantContext $context, array $filters, Collection $products, bool $includePurchases): array
     {
-        if ($products->isEmpty()) return [];
-        $ulidToId = $products->pluck('id', 'ulid');
-        $rows = [];
-        $purchases = PurchaseInvoice::query()->forTenant($context->tenantId())
-            ->where('branch_id', $context->branchId())
-            ->where('warehouse_id', $context->warehouseId())
-            ->where('status', PurchaseInvoiceStatus::Posted->value)
-            ->whereBetween('invoice_date', [$filters['from'], $filters['to']])
-            ->with('latestRevision')->get();
-        foreach ($purchases as $purchase) {
-            $effective = $this->purchaseSnapshots->current($purchase);
-            foreach ($effective['lines'] ?? [] as $line) {
-                $ulid = $line['product']['ulid'] ?? null;
-                if (! $ulid || ! $ulidToId->has($ulid)) continue;
-                $id = $ulidToId->get($ulid);
-                if (! isset($rows[$id])) $rows[$id] = [
-                    'purchase_quantity' => '0.000000', 'purchase_amount' => '0.0000',
-                ];
-                $qty = (string) ($line['base_quantity'] ?? '0');
-                $amount = bcsub(
-                    bcsub((string) ($line['line_total'] ?? '0'), (string) ($line['tax_amount'] ?? '0'), 4),
-                    (string) ($line['further_tax_amount'] ?? '0'), 4
-                );
-                $rows[$id]['purchase_quantity'] = bcadd($rows[$id]['purchase_quantity'], $qty, 6);
-                $rows[$id]['purchase_amount'] = bcadd($rows[$id]['purchase_amount'], $amount, 4);
-            }
-        }
-        $returns = PurchaseReturn::query()->forTenant($context->tenantId())
-            ->where('branch_id', $context->branchId())
-            ->where('warehouse_id', $context->warehouseId())
-            ->where('status', PurchaseReturnStatus::Posted->value)
-            ->whereBetween('return_date', [$filters['from'], $filters['to']])
-            ->with('latestRevision')->get();
-        foreach ($returns as $returned) {
-            $effective = $this->purchaseReturnSnapshots->current($returned);
-            foreach ($effective['lines'] ?? [] as $line) {
-                $ulid = $line['product']['ulid'] ?? null;
-                if (! $ulid || ! $ulidToId->has($ulid)) continue;
-                $id = $ulidToId->get($ulid);
-                if (! isset($rows[$id])) $rows[$id] = [
-                    'purchase_quantity' => '0.000000', 'purchase_amount' => '0.0000',
-                ];
-                $amount = bcsub((string) ($line['line_total'] ?? '0'), (string) ($line['tax_amount'] ?? '0'), 4);
-                $rows[$id]['purchase_quantity'] = bcsub($rows[$id]['purchase_quantity'], (string) ($line['base_quantity'] ?? '0'), 6);
-                $rows[$id]['purchase_amount'] = bcsub($rows[$id]['purchase_amount'], $amount, 4);
-            }
-        }
-
-        return $rows;
+        return $this->tradeValues->read(
+            $context,
+            CarbonImmutable::createFromFormat('Y-m-d', $filters['from'])->startOfDay(),
+            CarbonImmutable::createFromFormat('Y-m-d', $filters['to'])->endOfDay(),
+            $products,
+            $includePurchases ? ['sale', 'sale_return', 'purchase', 'purchase_return'] : ['sale', 'sale_return'],
+        )['products'];
     }
 
-    private function saleFacts(TenantContext $context, array $filters, Collection $products): array
+    private function addAmount(?string $total, ?string $amount): ?string
     {
-        if ($products->isEmpty()) return [];
-        $ulidToId = $products->pluck('id', 'ulid');
-        $rows = [];
-        $sales = Sale::query()->forTenant($context->tenantId())
-            ->where('branch_id', $context->branchId())
-            ->where('warehouse_id', $context->warehouseId())
-            ->where('status', SaleStatus::Posted->value)
-            ->whereBetween('sale_date', [$filters['from'], $filters['to']])
-            ->with('latestRevision', 'items.product')
-            ->orderBy('id')->get();
-
-        foreach ($sales as $sale) {
-            $snapshot = $this->saleSnapshots->current($sale);
-            $items = collect($snapshot['items'] ?? [])
-                ->filter(fn ($item) => ! empty($item['product']['ulid']) && $ulidToId->has($item['product']['ulid']))
-                ->values();
-            // Invoice discounts are allocated against all lines, not just selected products.
-            $fullItems = collect($snapshot['items'] ?? []);
-            $netLineTotal = '0.0000';
-            foreach ($fullItems as $item) {
-                $netLineTotal = bcadd($netLineTotal, bcsub(
-                    (string) ($item['line_total'] ?? '0'), (string) ($item['tax_amount'] ?? '0'), 4
-                ), 4);
-            }
-            $netRevenue = bcsub(
-                bcsub((string) ($snapshot['subtotal'] ?? '0'), (string) ($snapshot['discount_amount'] ?? '0'), 4),
-                (string) ($snapshot['invoice_discount_amount'] ?? '0'), 4
-            );
-            $difference = bcsub($netRevenue, $netLineTotal, 4);
-            $reconcilable = bccomp($difference, '0', 4) === 0
-                || (bccomp($netLineTotal, '0', 4) > 0 && bccomp($netRevenue, '0', 4) >= 0);
-            $allocations = [];
-            if ($reconcilable && bccomp($difference, '0', 4) !== 0) {
-                $eligible = $fullItems->filter(fn ($item) => bccomp(bcsub(
-                    (string) ($item['line_total'] ?? '0'), (string) ($item['tax_amount'] ?? '0'), 4
-                ), '0', 4) > 0);
-                $lastKey = $eligible->keys()->last();
-                $remaining = $difference;
-                foreach ($eligible as $key => $item) {
-                    $base = bcsub((string) ($item['line_total'] ?? '0'), (string) ($item['tax_amount'] ?? '0'), 4);
-                    $allocation = $key === $lastKey ? $remaining : bcdiv(
-                        bcmul($difference, $base, 8), $netLineTotal, 4
-                    );
-                    $allocations[$item['ulid'] ?? (string) $key] = $allocation;
-                    $remaining = bcsub($remaining, $allocation, 4);
-                }
-            }
-            foreach ($items as $item) {
-                $id = $ulidToId->get($item['product']['ulid']);
-                if (! isset($rows[$id])) $rows[$id] = [
-                    'sale_quantity' => '0.000000', 'sale_amount' => '0.0000', 'amount_unavailable' => false,
-                ];
-                $rows[$id]['sale_quantity'] = bcadd($rows[$id]['sale_quantity'], (string) ($item['stock_quantity'] ?? '0'), 6);
-                $amount = bcsub((string) ($item['line_total'] ?? '0'), (string) ($item['tax_amount'] ?? '0'), 4);
-                $amount = bcadd($amount, $allocations[$item['ulid'] ?? ''] ?? '0.0000', 4);
-                $rows[$id]['sale_amount'] = bcadd($rows[$id]['sale_amount'], $amount, 4);
-                if (! $reconcilable) $rows[$id]['amount_unavailable'] = true;
-            }
-        }
-
-        $returns = SaleReturn::query()->forTenant($context->tenantId())
-            ->where('branch_id', $context->branchId())
-            ->where('warehouse_id', $context->warehouseId())
-            ->where('status', SaleReturnStatus::Posted->value)
-            ->whereBetween('return_date', [$filters['from'], $filters['to']])
-            ->with('latestRevision')->get();
-        foreach ($returns as $return) {
-            $snapshot = $this->saleReturnSnapshots->current($return);
-            foreach ($snapshot['lines'] ?? [] as $line) {
-                $productUlid = $line['product']['ulid'] ?? null;
-                if (! $productUlid || ! $ulidToId->has($productUlid)) continue;
-                $id = $ulidToId->get($productUlid);
-                if (! isset($rows[$id])) $rows[$id] = [
-                    'sale_quantity' => '0.000000', 'sale_amount' => '0.0000', 'amount_unavailable' => false,
-                ];
-                $rows[$id]['sale_quantity'] = bcsub($rows[$id]['sale_quantity'], (string) ($line['stock_quantity'] ?? '0'), 6);
-                $amount = bcsub((string) ($line['line_total'] ?? '0'), (string) ($line['tax_amount'] ?? '0'), 4);
-                $rows[$id]['sale_amount'] = bcsub($rows[$id]['sale_amount'], $amount, 4);
-            }
-        }
-        return $rows;
+        return $total === null || $amount === null ? null : bcadd($total, $amount, 4);
     }
 }

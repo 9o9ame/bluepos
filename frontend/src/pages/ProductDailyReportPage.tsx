@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useLocation } from 'react-router-dom'
 import { apiFetch } from '../api/client'
+import { useAuth } from '../features/auth/AuthProvider'
 import { ReportViewerToolbar } from '../components/reports/ReportViewerToolbar'
 import { UiDateRangePicker } from '../components/ui/UiDateRangePicker'
 import { UiSelect } from '../components/ui/UiSelect'
@@ -19,12 +20,12 @@ type StockRow = {
   movements: Record<string, string>; cost_of_sales: string | null; missing_cost: boolean
   sale_quantity: string | null; sale_amount: string | null; gross_profit: string | null
 }
-type GroupRow = { ulid: string | null; name: string; products: number; sale_quantity: string; sale_amount: string; purchase_quantity: string; purchase_amount: string; stock_change: string }
-type ProfitRow = { product: Item; sale_quantity: string; sale_amount: string; cost_amount: string | null; gross_profit: string | null; margin_percent: string | null; sale_rate: string | null; cost_rate: string | null; cost_verified: boolean }
+type GroupRow = { ulid: string | null; name: string; products: number; sale_quantity: string; sale_amount: string | null; purchase_quantity: string; purchase_amount: string | null; stock_change: string }
+type ProfitRow = { product: Item; sale_quantity: string; sale_amount: string | null; cost_amount: string | null; gross_profit: string | null; margin_percent: string | null; sale_rate: string | null; cost_rate: string | null; cost_verified: boolean }
 type Report = {
   from: string; to: string; basis: string; limitations: string[]
   rows: StockRow[] | GroupRow[] | ProfitRow[]
-  totals?: { sale_amount: string; sale_quantity: string; purchase_amount?: string; purchase_quantity?: string; stock_change?: string; cost_amount?: string | null; gross_profit?: string | null; sale_rate?: string | null; cost_rate?: string | null; margin_percent?: string | null }
+  totals?: { sale_amount: string | null; sale_quantity: string; purchase_amount?: string | null; purchase_quantity?: string; stock_change?: string; cost_amount?: string | null; gross_profit?: string | null; sale_rate?: string | null; cost_rate?: string | null; margin_percent?: string | null }
   group_by?: string
 }
 const pathFor: Record<Kind, string> = {
@@ -56,6 +57,8 @@ const display = (s: string | null | undefined) => {
 
 export function ProductDailyReportPage({ kind }: { kind: Kind }) {
   const { openModule, closeActiveTab } = useWorkspace()
+  const { session } = useAuth()
+  const scope = [session?.tenant.ulid, session?.branch.ulid, session?.warehouse.ulid, session?.membership.ulid]
   const params = new URLSearchParams(useLocation().search)
   const preview = params.get('view') === 'preview'
   const [from, setFrom] = useState(params.get('from') || localDate())
@@ -68,26 +71,26 @@ export function ProductDailyReportPage({ kind }: { kind: Kind }) {
   const [zoom, setZoom] = useState(100)
   const paperRef = useRef<HTMLElement>(null)
   const optionsQuery = useQuery({
-    queryKey: ['daily-product-report-options'],
-    queryFn: () => apiFetch<{ categories: Choice[]; brands: Choice[]; groupings: string[] }>('/api/reports/daily/product-options'),
-    enabled: !preview,
+    queryKey: [...scope, 'daily-product-report-options'],
+    queryFn: ({signal}) => apiFetch<{ categories: Choice[]; brands: Choice[]; groupings: string[] }>('/api/reports/daily/product-options', {signal}),
+    enabled: Boolean(session) && !preview,
   })
   const reportParams = new URLSearchParams()
   for (const key of ['from', 'to', 'category_ulid', 'brand_ulid', 'group_by']) {
     if (params.get(key) && (kind === 'groups' || key !== 'group_by')) reportParams.set(key, params.get(key)!)
   }
   const query = useQuery({
-    queryKey: ['daily-product-report', kind, reportParams.toString()],
-    queryFn: () => apiFetch<Report>(endpointFor[kind] + '?' + reportParams.toString()),
-    enabled: preview && Boolean(params.get('from')) && Boolean(params.get('to')),
+    queryKey: [...scope, 'daily-product-report', kind, reportParams.toString()],
+    queryFn: ({signal}) => apiFetch<Report>(endpointFor[kind] + '?' + reportParams.toString(), {signal}),
+    enabled: Boolean(session) && preview && Boolean(params.get('from')) && Boolean(params.get('to')),
   })
   const report = query.data
   const csvSafe = (value: string) => '"' + (/^\s*[=+@-]/.test(value) ? "'" : '') + value.replace(/"/g, '""') + '"'
   const columns: string[] = kind === 'stock'
-    ? ['Product', 'Opening Qty', 'Movement', 'Net Qty Change', 'Closing Qty', 'Sold Qty', 'Net Sale', 'Sales Cost', 'Gross Profit']
+    ? ['Product', 'Opening Qty', 'Movement', 'Net Qty Change', 'Closing Qty', 'Net Sale Qty', 'Net Sale (Ex Tax)', 'Sales Cost', 'Gross Profit']
     : kind === 'groups'
-      ? ['Group', 'Products', 'Purchases Qty', 'Purchase Amount ex Tax', 'Sales Qty', 'Sale Amount ex Tax', 'Net Stock Change']
-      : ['Product', 'Sale Qty', 'Sale Amount ex Tax', 'Cost Amount', 'Sale Rate', 'Cost Rate', 'Gross Profit', 'Margin %']
+      ? ['Group', 'Products', 'Net Purchase Qty', 'Net Purchase (Ex Tax)', 'Net Sale Qty', 'Net Sale (Ex Tax)', 'Net Stock Change']
+      : ['Product', 'Net Sale Qty', 'Net Sale (Ex Tax)', 'Cost Amount', 'Sale Rate', 'Cost Rate', 'Gross Profit', 'Margin %']
   const tableRows = (): string[][] => {
     if (!report) return []
     if (kind === 'stock') return (report.rows as StockRow[]).map(row => [
@@ -98,10 +101,10 @@ export function ProductDailyReportPage({ kind }: { kind: Kind }) {
       row.gross_profit ?? 'Unavailable',
     ])
     if (kind === 'groups') return (report.rows as GroupRow[]).map(row => [
-      row.name, String(row.products), row.purchase_quantity, row.purchase_amount, row.sale_quantity, row.sale_amount, row.stock_change,
+      row.name, String(row.products), row.purchase_quantity, row.purchase_amount ?? 'Unavailable', row.sale_quantity, row.sale_amount ?? 'Unavailable', row.stock_change,
     ])
     return (report.rows as ProfitRow[]).map(row => [
-      row.product.name, row.sale_quantity, row.sale_amount, row.cost_amount ?? 'Unavailable',
+      row.product.name, row.sale_quantity, row.sale_amount ?? 'Unavailable', row.cost_amount ?? 'Unavailable',
       row.sale_rate ?? 'Unavailable', row.cost_rate ?? 'Unavailable',
       row.gross_profit ?? 'Unavailable', row.margin_percent ?? 'Unavailable',
     ])
@@ -210,7 +213,7 @@ export function ProductDailyReportPage({ kind }: { kind: Kind }) {
       onClose={closeActiveTab}
     />
     {query.isLoading && <UiSkeleton label="Loading product daily report…" />}
-    {query.isError && <p role="alert">Unable to load product daily report.</p>}
+    {query.isError && <p role="alert">{query.error instanceof Error ? query.error.message : 'Unable to load product daily report.'}</p>}
     {report && <article className="dba-paper daily-report-sheet" ref={paperRef} style={{ zoom: zoom + '%' }}>
       <header><h1>{kind === 'profit' && params.get('period') === 'month'
         ? 'MONTHLY PROFIT LOSS SUMMARY BY PRODUCT' : titleFor[kind]}</h1><p>From {report.from} to {report.to}</p></header>

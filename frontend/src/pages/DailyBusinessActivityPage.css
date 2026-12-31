@@ -47,3 +47,23 @@
 .dba-toolbar-search{display:flex;align-items:center;gap:5px}
 .dba-toolbar-search input{height:30px;box-sizing:border-box;min-width:130px;max-width:190px;padding:3px 8px;border:1px solid var(--ui-control-border);border-radius:var(--control-radius);background:var(--ui-control-face);color:var(--ui-text)}
 .dba-toolbar>span{min-width:42px;text-align:center;font-variant-numeric:tabular-nums}
+
+/* Preview paging is not the two-column selection form: keep controls compact. */
+.dba-pagination {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, auto) minmax(0, auto);
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 12px;
+  flex: 0 0 auto;
+  width: 100%;
+}
+.dba-pagination .ui-button { min-width: 0; min-height: 30px; }
+.dba-pagination > span { text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media(max-width:360px) {
+  .dba-pagination { gap: 5px; padding-inline: 6px; }
+  .dba-pagination .ui-button { padding-inline: 6px; }
+}
+@media print { .dba-pagination { display: none !important; } }

@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useLocation } from 'react-router-dom'
 import { apiFetch } from '../api/client'
 import { ReportViewerToolbar } from '../components/reports/ReportViewerToolbar'
@@ -7,12 +7,65 @@ import { UiDateRangePicker } from '../components/ui/UiDateRangePicker'
 import { UiSelect } from '../components/ui/UiSelect'
 import { UiButton } from '../components/ui/UiButton'
 import { UiSkeleton } from '../components/ui/UiSkeleton'
+import { useAuth } from '../features/auth/AuthProvider'
 import { useWorkspace } from '../features/workspace/WorkspaceProvider'
 import './DailyBusinessActivityPage.css'
 import './DailyReportSheets.css'
 
 type Kind = 'advance' | 'daybook' | 'product-transactions' | 'detailed' | 'fbr-sales' | 'fbr-purchases'
-type Choice = { ulid: string; name: string; code?: string; product_number?: string }
+type Choice = { ulid: string; name: string; code?: string; product_number?: string; sku?: string }
+type OptionPage = { items: Choice[]; next_page: number | null }
+
+function useReportOptions(resource: 'products' | 'accounts', value: string, enabled: boolean) {
+  const { session } = useAuth()
+  const scope = [session?.tenant.ulid, session?.branch.ulid, session?.warehouse.ulid, session?.membership.ulid]
+  const [search, setSearch] = useState('')
+  const [term, setTerm] = useState('')
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setTerm(search.trim()), 180)
+    return () => window.clearTimeout(timeout)
+  }, [search])
+  const ready = search.trim() === term
+  const pages = useInfiniteQuery({
+    queryKey: [...scope, 'next-report-options', resource, term],
+    initialPageParam: 1,
+    queryFn: ({pageParam, signal}) => apiFetch<OptionPage>('/api/reports/next/options?' + new URLSearchParams({
+      resource, q: term, page: String(pageParam),
+    }), {signal, busy:'none'}),
+    getNextPageParam: page => page.next_page ?? undefined,
+    enabled: enabled && !!session && ready,
+  })
+  const selected = useQuery({
+    queryKey: [...scope, 'next-report-option', resource, value],
+    queryFn: ({signal}) => apiFetch<{selected: Choice}>('/api/reports/next/options?' + new URLSearchParams({
+      resource, selected_ulid: value,
+    }), {signal, busy:'none'}),
+    enabled: enabled && !!session && !!value,
+    retry: false,
+  })
+  const toOption = (item: Choice) => ({value:item.ulid,label:[item.product_number ?? item.code,item.name].filter(Boolean).join(' — ')})
+  const items = ready ? pages.data?.pages.flatMap(page => page.items) ?? [] : []
+  const options = [
+    ...(search.trim() ? [] : [{value:'',label:resource === 'products' ? 'All products' : 'All accounts'}]),
+    ...Array.from(new Map(items.map(item => [item.ulid, item])).values()).map(toOption),
+  ]
+  const known = selected.data?.selected ?? items.find(item => item.ulid === value)
+  return {
+    props: {
+      options,
+      selectedOption: known ? toOption(known) : undefined,
+      placeholder: value ? (selected.isError ? 'Selected option unavailable' : 'Loading selection…') : 'Select an option',
+      remoteSearch: true,
+      onSearchChange: setSearch,
+      remoteLoading: !ready || pages.isFetching,
+      remoteError: ready && pages.isError,
+      remoteHasMore: ready && pages.hasNextPage,
+      onLoadMore: () => { if (ready && pages.hasNextPage && !pages.isFetching) void pages.fetchNextPage() },
+    },
+    unresolved: Boolean(value && (!known || selected.isError)),
+    selectionError: Boolean(value && selected.isError),
+  }
+}
 type ReportResult = {
   rows: Record<string, unknown>[] | Record<string, Record<string, unknown>[]>
   totals?: Record<string, string | number>
@@ -87,6 +140,12 @@ const columns: Record<Kind, { key: string; title: string }[]> = {
 }
 
 export function NextReportsPage({ kind }: { kind: Kind }) {
+  const location = useLocation()
+  const {session} = useAuth()
+  return <NextReportsContent key={[kind,location.search,session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid].join(':')} kind={kind}/>
+}
+
+function NextReportsContent({ kind }: { kind: Kind }) {
   const { openModule, closeActiveTab } = useWorkspace()
   const location = useLocation()
   const params = new URLSearchParams(location.search)
@@ -101,11 +160,10 @@ export function NextReportsPage({ kind }: { kind: Kind }) {
   const [zoom, setZoom] = useState(100)
   const [search, setSearch] = useState('')
   const paper = useRef<HTMLElement>(null)
-  const options = useQuery({
-    queryKey: ['next-report-options'],
-    queryFn: () => apiFetch<{products: Choice[]; accounts: Choice[]; types: string[]}>('/api/reports/next/options'),
-    enabled: !preview,
-  })
+  const {session} = useAuth()
+  const hasProduct = kind === 'advance' || kind === 'product-transactions' || kind.startsWith('fbr-')
+  const productOptions = useReportOptions('products', product, !preview && hasProduct)
+  const accountOptions = useReportOptions('accounts', account, !preview && kind === 'daybook')
   const queryString = (() => {
     const query = new URLSearchParams({ from: params.get('from') || '', to: params.get('to') || '' })
     if (params.get('product_ulid')) query.set('product_ulid', params.get('product_ulid')!)
@@ -115,8 +173,8 @@ export function NextReportsPage({ kind }: { kind: Kind }) {
     return query.toString()
   })()
   const reportQuery = useQuery({
-    queryKey: ['next-report', kind, queryString],
-    queryFn: () => apiFetch<ReportResult>(selected.endpoint + '?' + queryString),
+    queryKey: [session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'next-report',kind,queryString],
+    queryFn: ({signal}) => apiFetch<ReportResult>(selected.endpoint + '?' + queryString,{signal}),
     enabled: preview && Boolean(params.get('from')) && Boolean(params.get('to')),
   })
   const report = reportQuery.data
@@ -177,17 +235,15 @@ export function NextReportsPage({ kind }: { kind: Kind }) {
       <h2>{selected.label} — Selection Options</h2>
       <div className="dba-fields">
         <div>
-          {(kind === 'advance' || kind === 'product-transactions' || kind.startsWith('fbr-')) &&
+          {hasProduct &&
             <label className="desktop-field"><span>Product</span>
               <UiSelect value={product} onChange={setProduct} triggerClassName="desktop-select" aria-label="Product"
-                options={[{value:'',label:'All products'},
-                  ...(options.data?.products ?? []).map(p => ({value:p.ulid,label:[p.product_number,p.name].filter(Boolean).join(' — ')}))]}/>
+                {...productOptions.props} searchPlaceholder="Search product #, name or SKU"/>
             </label>}
           {kind === 'daybook' &&
             <label className="desktop-field"><span>Ledger account (optional)</span>
               <UiSelect value={account} onChange={setAccount} triggerClassName="desktop-select" aria-label="Ledger account"
-                options={[{value:'',label:'All accounts'},
-                  ...(options.data?.accounts ?? []).map(p => ({value:p.ulid,label:[p.code,p.name].filter(Boolean).join(' — ')}))]}/>
+                {...accountOptions.props} searchPlaceholder="Search account code or name"/>
             </label>}
           {(kind === 'daybook' || kind === 'detailed' || kind === 'product-transactions') && <div className="dba-types">
             <strong>Document types (none selected = all)</strong>
@@ -217,13 +273,14 @@ export function NextReportsPage({ kind }: { kind: Kind }) {
           </label>
         </div>
       </div>
-      {options.isLoading && <UiSkeleton label="Loading report filters…" />}
-      {options.isError && <p role="alert">Report filters could not be loaded.</p>}
+      {(productOptions.selectionError || accountOptions.selectionError) &&
+        <p role="alert">The saved selection is unavailable. Select another option or explicitly choose All.</p>}
     </div>
     <div className="dba-actions">
       <UiButton variant="default" label="Close" onClick={closeActiveTab}/>
       <UiButton variant="info" label="View Report"
-        disabled={!from || !to || from > to || options.isLoading || options.isError ||
+        disabled={!from || !to || from > to || (hasProduct && productOptions.unresolved) ||
+          (kind === 'daybook' && format === 'ledger' && accountOptions.unresolved) ||
           (kind === 'daybook' && format === 'ledger' && !account)}
         onClick={() => {
           const query = new URLSearchParams({from,to})
@@ -251,7 +308,7 @@ export function NextReportsPage({ kind }: { kind: Kind }) {
       onCopy={async () => {if (paper.current) await navigator.clipboard.writeText(paper.current.innerText)}}
       onExport={exportContent}
       onRefresh={() => void reportQuery.refetch()}
-      onEditOptions={() => openModule(selected.path)}
+      onEditOptions={() => { const edit = new URLSearchParams(queryString); openModule(selected.path + '?' + edit.toString()) }}
       onClose={closeActiveTab}
     />
     {reportQuery.isLoading && <UiSkeleton label="Loading report…" />}

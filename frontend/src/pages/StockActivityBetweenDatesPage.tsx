@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '../api/client'
+import { ReportPagination } from '../components/reports/ReportPagination'
 import { ReportViewerToolbar } from '../components/reports/ReportViewerToolbar'
 import { UiDateRangePicker } from '../components/ui/UiDateRangePicker'
 import { UiButton } from '../components/ui/UiButton'
@@ -131,7 +132,7 @@ export function StockActivityBetweenDatesPage() {
   const [zoom,setZoom]=useState(100)
   const paper=useRef<HTMLElement>(null)
   const query=useQuery({
-    queryKey:[session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,'reports','stock-activity',mode,from,to,selectedSearch,page],
+    queryKey:[session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports','stock-activity',mode,from,to,selectedSearch,page],
     queryFn:()=>apiFetch<Report | DocumentReport>('/api/reports/products/stock-activity?'+new URLSearchParams({
       from_date:from,to_date:to,q:selectedSearch,page:String(page),per_page:'100',
       view:mode==='document_cost'?'documents':mode==='sales_stock'?'sales_stock':'summary',
@@ -219,10 +220,7 @@ export function StockActivityBetweenDatesPage() {
       {summary && <p>All matching products: {fields.map(field=><span key={field}>{field.replace(/_/g,' ')}: {summary.meta.totals[field]} · </span>)}</p>}
       <p>{summary?.meta.definition ?? 'Document-linked posted stock movements.'} {mode !== 'quantity' ? report.meta.cost_basis : ''} {mode==='sales_stock' ? summary?.meta.sales_value_basis : mode==='document_cost' ? documentReport?.meta.sales_value_basis : ''} Export contains current-page rows{mode==='sales_stock' ? ' and all-matching grand totals' : ''}.</p>
     </article>}
-    {report&&<div className="dba-actions">
-      <UiButton label="Previous" disabled={page<=1||query.isFetching} onClick={()=>setPage(p=>Math.max(1,p-1))}/>
-      <span>Page {report.meta.current_page} / {report.meta.last_page}</span>
-      <UiButton label="Next" disabled={page>=report.meta.last_page||query.isFetching} onClick={()=>setPage(p=>p+1)}/>
-    </div>}
+    {report&&<ReportPagination page={report.meta.current_page} lastPage={report.meta.last_page}
+      busy={query.isFetching} onPageChange={setPage}/>}
   </section>
 }

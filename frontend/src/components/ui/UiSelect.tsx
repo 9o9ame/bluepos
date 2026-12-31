@@ -45,6 +45,13 @@ export type UiSelectProps = {
   searchPlaceholder?: string
   searchInTrigger?: boolean
   onSearchChange?: (query: string) => void
+  /** Opt-in: the caller supplies server-filtered rows, including loading state. */
+  remoteSearch?: boolean
+  remoteLoading?: boolean
+  remoteError?: boolean
+  onLoadMore?: () => void
+  remoteHasMore?: boolean
+  selectedOption?: UiSelectOption
   onFocus?: FocusEventHandler<HTMLButtonElement>
   onBlur?: FocusEventHandler<HTMLButtonElement>
   onKeyDown?: KeyboardEventHandler<HTMLButtonElement>
@@ -89,6 +96,12 @@ export function UiSelect({
   searchPlaceholder = 'Search…',
   searchInTrigger = false,
   onSearchChange,
+  remoteSearch = false,
+  remoteLoading = false,
+  remoteError = false,
+  remoteHasMore = false,
+  onLoadMore,
+  selectedOption,
   onFocus,
   onBlur,
   onKeyDown,
@@ -122,7 +135,7 @@ export function UiSelect({
   const filteredOptions = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
     const matches =
-      !searchable || !query
+      remoteSearch || !searchable || !query
         ? options
         : options.filter((option) => {
             const label = option.label.toLocaleLowerCase()
@@ -146,10 +159,10 @@ export function UiSelect({
     }
 
     return limited
-  }, [currentValue, menuResultLimit, options, search, searchable])
+  }, [currentValue, menuResultLimit, options, search, searchable, remoteSearch])
 
   const selected =
-    options.find((option) => option.value === currentValue) ?? null
+    options.find((option) => option.value === currentValue) ?? (selectedOption?.value === currentValue ? selectedOption : null)
   const [triggerSearchText, setTriggerSearchText] = useState(selected?.label ?? '')
 
   const selectedFilteredIndex = Math.max(
@@ -191,9 +204,10 @@ export function UiSelect({
   }
 
   function openMenu() {
-    if (disabled || options.length === 0) return
+    if (disabled || (!remoteSearch && options.length === 0)) return
 
     setSearch('')
+    if (remoteSearch) onSearchChange?.('')
     setTriggerSearchText(selected?.label ?? '')
     const selectedIndex = Math.max(
       0,
@@ -207,6 +221,7 @@ export function UiSelect({
   function closeMenu() {
     setOpen(false)
     setSearch('')
+    if (remoteSearch) onSearchChange?.('')
     setTriggerSearchText(selected?.label ?? '')
   }
 
@@ -645,10 +660,17 @@ export function UiSelect({
                       )
                     })
                   ) : (
-                    <div className="ui-select-empty">No matching options</div>
+                    <div className="ui-select-empty">{remoteLoading ? "Loading options…" : remoteError ? "Could not load options" : "No matching options"}</div>
                   )}
                 </div>
               </div>
+              {remoteSearch && (remoteHasMore || remoteLoading || remoteError) ? (
+                <div className="ui-select-search-wrap">
+                  {remoteLoading ? <div className="ui-select-empty" role="status">Loading options…</div>
+                    : remoteError ? <div className="ui-select-empty" role="alert">Could not load options. Change search or reopen.</div>
+                    : <button type="button" className="ui-select-option" onClick={onLoadMore}>Load more</button>}
+                </div>
+              ) : null}
             </div>,
             document.body,
           )

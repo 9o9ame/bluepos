@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '../api/client'
+import { ReportPagination } from '../components/reports/ReportPagination'
 import { ReportViewerToolbar } from '../components/reports/ReportViewerToolbar'
 import { UiDateRangePicker } from '../components/ui/UiDateRangePicker'
 import { UiSelect } from '../components/ui/UiSelect'
@@ -70,12 +71,12 @@ export function SalesmanCommissionReportPage(){
   const [zoom,setZoom]=useState(100)
   const paper=useRef<HTMLElement>(null)
   const options=useQuery({
-    queryKey:[session?.tenant.ulid,'salesman-commission-options'],
+    queryKey:[session?.tenant.ulid,session?.membership.ulid,'salesman-commission-options'],
     queryFn:()=>apiFetch<{data:{ulid:string;name:string;code:string}[]}>('/api/reports/sales/salesman-commission/options',{busy:'none'}),
     enabled:!!session&&!preview,
   })
   const query=useQuery({
-    queryKey:[session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,
+    queryKey:[session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,
       'reports','salesman-commission',from,to,page,salesman],
     queryFn:()=>apiFetch<Result>('/api/reports/sales/salesman-commission?'+new URLSearchParams({
       from_date:from,to_date:to,page:String(page),per_page:'100',...(salesman?{salesman_ulid:salesman}:{}),
@@ -139,10 +140,7 @@ export function SalesmanCommissionReportPage(){
       </div>
       {report.meta.limitations.map(note=><p key={note}>{note}</p>)}
     </article>}
-    {report&&<div className="dba-actions">
-      <UiButton label="Previous" disabled={page<=1||query.isFetching} onClick={()=>setPage(p=>Math.max(1,p-1))}/>
-      <span>Page {report.meta.current_page} / {report.meta.last_page}</span>
-      <UiButton label="Next" disabled={page>=report.meta.last_page||query.isFetching} onClick={()=>setPage(p=>p+1)}/>
-    </div>}
+    {report&&<ReportPagination page={report.meta.current_page} lastPage={report.meta.last_page}
+      busy={query.isFetching} onPageChange={setPage}/>}
   </section>
 }

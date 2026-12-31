@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '../api/client'
+import { ReportPagination } from '../components/reports/ReportPagination'
 import { ReportViewerToolbar } from '../components/reports/ReportViewerToolbar'
 import { UiButton } from '../components/ui/UiButton'
 import { UiDatePicker } from '../components/ui/UiDatePicker'
@@ -86,7 +87,7 @@ export function DeadStockReportPage() {
   const [zoom, setZoom] = useState(100)
   const paper = useRef<HTMLElement>(null)
   const query = useQuery({
-    queryKey: [session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,'reports', 'dead-stock', days, asOf, mode, querySearch, page],
+    queryKey: [session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports', 'dead-stock', days, asOf, mode, querySearch, page],
     queryFn: () => apiFetch<Result>('/api/reports/products/dead-stock?' + new URLSearchParams({
       days, as_of: asOf, activity_mode: mode, q: querySearch, page: String(page), per_page: '100',
     }), { busy: 'none' }),
@@ -157,12 +158,7 @@ export function DeadStockReportPage() {
         ? 'Historical quantities are reconstructed from posted stock movements. Historical average cost and valuation are unavailable.'
         : 'Current stock cost/value is hidden without inventory cost permission.'} Exports contain only the currently displayed page.</p>
     </article>}
-    {meta && <div className="dba-actions">
-      <UiButton label="Previous" disabled={page <= 1 || query.isFetching}
-        onClick={() => setPage(current => Math.max(1, current - 1))}/>
-      <span>Page {meta.current_page} / {meta.last_page}</span>
-      <UiButton label="Next" disabled={page >= meta.last_page || query.isFetching}
-        onClick={() => setPage(current => current + 1)}/>
-    </div>}
+    {meta && <ReportPagination page={meta.current_page} lastPage={meta.last_page}
+      busy={query.isFetching} onPageChange={setPage}/>}
   </section>
 }

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '../api/client'
+import { ReportPagination } from '../components/reports/ReportPagination'
 import { ReportViewerToolbar } from '../components/reports/ReportViewerToolbar'
 import { UiDateRangePicker } from '../components/ui/UiDateRangePicker'
 import { UiButton } from '../components/ui/UiButton'
@@ -60,7 +61,7 @@ export function ProductGlGridPage() {
   const [zoom, setZoom] = useState(100)
   const paper = useRef<HTMLElement>(null)
   const query = useQuery({
-    queryKey: [session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,'reports', 'product-gl-grid', fromDate, toDate, appliedSearch, page],
+    queryKey: [session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports', 'product-gl-grid', fromDate, toDate, appliedSearch, page],
     queryFn: () => apiFetch<GridResult>('/api/reports/products/gl-grid?' + new URLSearchParams({
       from_date: fromDate, to_date: toDate, q: appliedSearch, page: String(page), per_page: '100',
     }), {busy:'none'}),
@@ -123,10 +124,7 @@ export function ProductGlGridPage() {
       {totals && <p>All matching products — Opening: {totals.opening} · Debit: {totals.debit} · Credit: {totals.credit} · Closing: {totals.closing}</p>}
       <p>Debit/credit are inward/outward movement buckets based on signed quantities. Export includes the current page rows and full-filter grand totals, not rows from other pages.</p>
     </article>}
-    {report && <div className="dba-actions">
-      <UiButton label="Previous" disabled={page <= 1 || query.isFetching} onClick={() => setPage(p=>Math.max(1,p-1))}/>
-      <span>Page {report.meta.current_page} of {report.meta.last_page}</span>
-      <UiButton label="Next" disabled={page >= report.meta.last_page || query.isFetching} onClick={() => setPage(p=>p+1)}/>
-    </div>}
+    {report && <ReportPagination page={report.meta.current_page} lastPage={report.meta.last_page}
+      busy={query.isFetching} onPageChange={setPage}/>}
   </section>
 }

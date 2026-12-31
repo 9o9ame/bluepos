@@ -61,20 +61,66 @@ final class NextReportsController extends Controller
         return $data;
     }
 
-    public function options(TenantContext $context): JsonResponse
+    public function options(Request $request, TenantContext $context): JsonResponse
     {
-        if (! $this->permissions->can('reports.inventory') && ! $this->permissions->can('reports.accounting')) {
+        $inventory = $this->permissions->can('reports.inventory');
+        $accounting = $this->permissions->can('reports.accounting');
+        if (! $inventory && ! $accounting) {
             throw new ApiException('FORBIDDEN', 'You cannot view report options.', 403);
         }
+        $data = $request->validate([
+            'resource' => ['required', Rule::in(['products', 'accounts'])],
+            'q' => ['nullable', 'string', 'max:180'],
+            'page' => ['sometimes', 'integer', 'min:1', 'max:100000'],
+            'selected_ulid' => ['nullable', 'string', 'ulid'],
+        ]);
+        $products = $data['resource'] === 'products';
+        if (! $products && ! $accounting) {
+            throw new ApiException('FORBIDDEN', 'You cannot view accounting report options.', 403);
+        }
+        $query = $products
+            ? Product::query()->forTenant($context->tenantId())
+            : Account::query()->forTenant($context->tenantId());
+        $columns = $products ? ['ulid', 'name', 'product_number', 'sku'] : ['ulid', 'name', 'code'];
+
+        // Hydrate a saved report selection independently of the current search or
+        // page. Historical accounts remain valid report filters after deactivation.
+        if (! empty($data['selected_ulid'])) {
+            $selected = (clone $query)->where('ulid', $data['selected_ulid'])->first($columns);
+            if (! $selected) {
+                throw new ApiException('REPORT_OPTION_NOT_FOUND', 'The selected report option is unavailable.', 404);
+            }
+            return response()->json(['selected' => $selected]);
+        }
+        if (! $products) {
+            $query->where('is_active', true);
+        }
+        $term = trim($data['q'] ?? '');
+        if ($term !== '') {
+            // Treat user input literally, not as a LIKE wildcard expression.
+            $pattern = fn (string $value) => '%'.strtr($value, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $query->where(function ($q) use ($products, $pattern, $term): void {
+                $q->whereRaw("name ILIKE ? ESCAPE '!'", [$pattern($term)]);
+                if ($products) {
+                    $number = str_starts_with($term, '#') ? substr($term, 1) : $term;
+                    if ($number !== '') {
+                        $q->orWhereRaw("product_number ILIKE ? ESCAPE '!'", [$pattern($number)]);
+                    }
+                    $q->orWhereRaw("sku ILIKE ? ESCAPE '!'", [$pattern($term)]);
+                } else {
+                    $q->orWhereRaw("code ILIKE ? ESCAPE '!'", [$pattern($term)]);
+                }
+            });
+        }
+        // Unique tie breaker makes page boundaries deterministic, including
+        // accounts with identical display names. Only public fields leave the API.
+        $page = (int) ($data['page'] ?? 1);
+        $perPage = 75;
+        $rows = $query->orderBy($products ? 'product_number' : 'name')->orderBy('ulid')
+            ->offset(($page - 1) * $perPage)->limit($perPage + 1)->get($columns);
         return response()->json([
-            'products' => Product::query()->forTenant($context->tenantId())
-                ->orderBy('product_number')->limit(500)->get(['ulid','name','product_number']),
-            'accounts' => $this->permissions->can('reports.accounting')
-                ? Account::query()->forTenant($context->tenantId())
-                    ->where('is_active', true)->orderBy('name')->limit(500)
-                    ->get(['ulid','name','code'])
-                : [],
-            'types' => ['sale','purchase','sale_return','purchase_return'],
+            'items' => $rows->take($perPage)->values(),
+            'next_page' => $rows->count() > $perPage && $page < 100000 ? $page + 1 : null,
         ]);
     }
 

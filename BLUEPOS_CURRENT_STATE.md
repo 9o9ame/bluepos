@@ -1,3 +1,11 @@
+## 2026-12-31 — Populated Alpha report reconciliation and usable selectors
+
+- Local ALPHA/bluepos_dev synthetic QA created 10 products, suppliers/customers/salesmen, posted purchases/sales/returns/vouchers, opening stock and adjustments. Existing tenant kept; four user-approved control accounts configured for future transactions only; no historical journal rewrite. 44 report variant endpoints responded. Confirmed daily net product sales understated by 8.9387 due to actual return header discount; first-500 catalogue cap hid new products; oversized three-child paginator used two-column form grid.
+- Corrected RR-5 period-aware shared posted trade valuation, actual invoice/return discount allocation, signed movements and null unavailable evidence; nine compact report pagers and scope-aware cache keys. NextReports selectors now use server-backed 75-row pages, literal search, exact selected ULID hydration across pages and tenant/report permission checks. No migration or historical record changes.
+- Independent real PostgreSQL checks: daily/stock/commission reports 22 tests / 523 assertions; NextReports 9 tests / 2257 assertions. TypeScript/UI checks and Chromium fixture tests pass. Full combined CI and populated Alpha recheck are required. Purchase clearing vs perpetual inventory posting policy remains a separate accounting reconciliation blocker, not silently changed by reporting.
+
+---
+
 ## 2026-12-31 — RR-11 immutable lot audit and projection repair (pilot Stage D)
 
 - Definition → Batch & Expiry Setup exposes independent replay/check and reasoned, authorized repair of verified lot projection quantities and missing rows only. Immutable activation, ordered movements, effective revision and per-source return provenance replayed; zero-net source-only corrections netted before physical nonnegative check. Stale fingerprints refused under tenant stock advisory lock.

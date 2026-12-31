@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '../api/client'
+import { ReportPagination } from '../components/reports/ReportPagination'
 import { ReportViewerToolbar } from '../components/reports/ReportViewerToolbar'
 import { UiButton } from '../components/ui/UiButton'
 import { UiSelect } from '../components/ui/UiSelect'
@@ -46,7 +47,7 @@ export function ExpiryStockReportPage(){
   const [zoom,setZoom]=useState(100)
   const paper=useRef<HTMLElement>(null)
   const query=useQuery({
-    queryKey:[session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,'reports','expiry-stock',horizon,expired,filter,page],
+    queryKey:[session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports','expiry-stock',horizon,expired,filter,page],
     queryFn:()=>apiFetch<Result>('/api/reports/products/expiry-stock?'+new URLSearchParams({horizon_days:horizon,include_expired:expired?'1':'0',q:filter,page:String(page),per_page:'100'}),{busy:'none'}),
     enabled:preview,
   })
@@ -75,10 +76,7 @@ export function ExpiryStockReportPage(){
       {result.data.length===0&&<tr><td colSpan={headings.length}>No verified expiry lots matched. Historical purchases are not counted as remaining stock.</td></tr>}
       </tbody></table><p>{result.meta.limitation} Export contains current page only.</p>
     </article>}
-    {result&&<div className="dba-actions">
-      <UiButton label="Previous" disabled={page<=1||query.isFetching} onClick={()=>setPage(p=>p-1)}/>
-      <span>Page {result.meta.current_page} / {result.meta.last_page}</span>
-      <UiButton label="Next" disabled={page>=result.meta.last_page||query.isFetching} onClick={()=>setPage(p=>p+1)}/>
-    </div>}
+    {result&&<ReportPagination page={result.meta.current_page} lastPage={result.meta.last_page}
+      busy={query.isFetching} onPageChange={setPage}/>}
   </section>
 }

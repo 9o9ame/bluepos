@@ -36,16 +36,20 @@ final class PostedStockTradeValues
     ) {}
 
     /** @return array{products:array<int,array<string,?string>>,movement_values:array<string,?string>} */
-    public function read(TenantContext $context, CarbonImmutable $from, CarbonImmutable $to, Collection $products): array
+    public function read(TenantContext $context, CarbonImmutable $from, CarbonImmutable $to, Collection $products, array $kinds = ['sale', 'sale_return', 'purchase', 'purchase_return']): array
     {
-        if ($products->isEmpty()) return ['products' => [], 'movement_values' => []];
+        if ($products->isEmpty() || $kinds === []) return ['products' => [], 'movement_values' => []];
         $productIds = $products->pluck('id', 'ulid')->all();
+        // Daily product-profit readers only need sales and sale returns.
+        // Avoid reading unrelated purchase sources or applying their limits.
+        $types = array_values(array_filter(self::TYPES, static fn ($type) =>
+            in_array(str_replace('_amendment', '', $type), $kinds, true)));
         $movements = DB::table('stock_movements')
             ->where('tenant_id', $context->tenantId())
             ->where('branch_id', $context->branchId())
             ->where('warehouse_id', $context->warehouseId())
             ->whereIn('product_id', array_values($productIds))
-            ->whereIn('movement_type', self::TYPES)
+            ->whereIn('movement_type', $types)
             ->whereBetween('occurred_at', [$from, $to])
             ->limit(self::MOVEMENT_LIMIT + 1)
             ->get(['id', 'ulid', 'product_id', 'movement_type', 'reference_type', 'reference_ulid', 'reference_line_ulid', 'quantity', 'total_cost', 'idempotency_key']);
@@ -99,6 +103,7 @@ final class PostedStockTradeValues
             'purchase_return' => [PurchaseReturn::class, 'return_date', 'purchase_return', $this->purchaseReturns, 'purchase-return-amend-stock:'],
         ];
         foreach ($specs as $kind => [$model, $date, $revisionType, $reader, $amendPrefix]) {
+            if (! in_array($kind, $kinds, true)) continue;
             $scope = $model::query()->forTenant($context->tenantId())
                 ->where('branch_id', $context->branchId())
                 ->where('warehouse_id', $context->warehouseId())

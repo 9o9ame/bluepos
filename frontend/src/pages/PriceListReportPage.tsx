@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { fetchProductStockStatusReport } from '../api/inventory'
+import { ReportPagination } from '../components/reports/ReportPagination'
 import { ReportViewerToolbar } from '../components/reports/ReportViewerToolbar'
 import { UiButton } from '../components/ui/UiButton'
 import { UiSelect } from '../components/ui/UiSelect'
@@ -58,7 +59,7 @@ export function PriceListReportPage(){
   const [zoom,setZoom]=useState(100)
   const paper=useRef<HTMLElement>(null)
   const query=useQuery({
-    queryKey:[session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,'reports','price-list',mode,selectedSearch,page],
+    queryKey:[session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports','price-list',mode,selectedSearch,page],
     queryFn:()=>fetchProductStockStatusReport({
       q:selectedSearch||undefined,
       active_only:false,
@@ -119,10 +120,7 @@ export function PriceListReportPage(){
       <p>Base-unit stock totals: {report.meta.totals.quantity}. Purchase rate requires cost permission; no historical stock values are inferred.</p>
       <p>Conversion factors are displayed without assuming an unverified carton-unit mapping. Export contains the current page only.</p>
     </article>}
-    {report&&<div className="dba-actions">
-      <UiButton label="Previous" disabled={page<=1||query.isFetching} onClick={()=>setPage(p=>Math.max(1,p-1))}/>
-      <span>Page {report.meta.current_page} / {report.meta.last_page}</span>
-      <UiButton label="Next" disabled={page>=report.meta.last_page||query.isFetching} onClick={()=>setPage(p=>p+1)}/>
-    </div>}
+    {report&&<ReportPagination page={report.meta.current_page} lastPage={report.meta.last_page}
+      busy={query.isFetching} onPageChange={setPage}/>}
   </section>
 }
