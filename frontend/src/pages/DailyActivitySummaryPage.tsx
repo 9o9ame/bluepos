@@ -1,3 +1,4 @@
+import { useReportScope } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useLocation } from 'react-router-dom'
@@ -58,6 +59,12 @@ const labels: Record<DocumentRow['type'], string> = {
 }
 
 export function DailyActivitySummaryPage() {
+  const { owner } = useReportScope()
+  return <DailyActivitySummaryPageContent key={owner ?? 'unauthenticated'}/>
+}
+
+function DailyActivitySummaryPageContent() {
+  const { scope, ready } = useReportScope()
   const location = useLocation()
   const params = new URLSearchParams(location.search)
   const preview = params.get('view') === 'preview'
@@ -70,12 +77,12 @@ export function DailyActivitySummaryPage() {
   const selectedFrom = params.get('from') || ''
   const selectedTo = params.get('to') || ''
   const query = useQuery({
-    queryKey: ['daily-activity-summary', selectedFrom, selectedTo],
-    queryFn: () => apiFetch<DailyActivity>(
+    queryKey: [...scope, 'daily-activity-summary', selectedFrom, selectedTo],
+    queryFn: ({ signal }) => apiFetch<DailyActivity>(
       '/api/reports/daily/activity-summary?' +
-      new URLSearchParams({ from: selectedFrom, to: selectedTo }).toString()
+      new URLSearchParams({ from: selectedFrom, to: selectedTo }).toString(), { signal }
     ),
-    enabled: preview && Boolean(selectedFrom) && Boolean(selectedTo),
+    enabled: ready && (preview && Boolean(selectedFrom) && Boolean(selectedTo)),
   })
 
   const exportData = (kind: 'txt' | 'html' | 'csv') => {

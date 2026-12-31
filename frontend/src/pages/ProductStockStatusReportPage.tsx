@@ -1,10 +1,10 @@
+import { useReportScope } from '../features/reports/reportScope'
 import { useDeferredValue, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Eye, RefreshCw } from 'lucide-react'
 import { fetchProductStockStatusReport } from '../api/inventory'
 import { PosDataGrid, type PosGridColumn } from '../components/desktop/PosDataGrid'
 import { UiButton } from '../components/ui/UiButton'
-import { useAuth } from '../features/auth/AuthProvider'
 import type { ProductStockStatusRow } from '../types/inventory'
 import './ProductStockStatusReportPage.css'
 
@@ -29,7 +29,12 @@ function quantity(value: string | null | undefined): string {
 }
 
 export function ProductStockStatusReportPage() {
-  const { session } = useAuth()
+  const { owner } = useReportScope()
+  return <ProductStockStatusReportPageContent key={owner ?? 'unauthenticated'}/>
+}
+
+function ProductStockStatusReportPageContent() {
+  const { session, scope, ready } = useReportScope()
   const [search, setSearch] = useState('')
   const deferredSearch = useDeferredValue(search)
   const [activeOnly, setActiveOnly] = useState(true)
@@ -39,6 +44,7 @@ export function ProductStockStatusReportPage() {
 
   const reportQuery = useQuery({
     queryKey: [
+      ...scope,
       'reports',
       'product-stock-status',
       deferredSearch,
@@ -47,14 +53,15 @@ export function ProductStockStatusReportPage() {
       lowStock,
       page,
     ],
-    queryFn: () => fetchProductStockStatusReport({
+    enabled: ready,
+    queryFn: ({ signal }) => fetchProductStockStatusReport({
       q: deferredSearch.trim() || undefined,
       active_only: activeOnly,
       with_balance: withBalance,
       low_stock: lowStock,
       page,
       per_page: 100,
-    }),
+    }, signal),
   })
 
   const report = reportQuery.data

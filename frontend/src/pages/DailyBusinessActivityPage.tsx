@@ -1,3 +1,4 @@
+import { useReportScope } from '../features/reports/reportScope'
 import { UiDateRangePicker } from '../components/ui/UiDateRangePicker'
 import { UiSkeleton } from '../components/ui/UiSkeleton'
 import { useRef, useState } from 'react'
@@ -36,6 +37,12 @@ const balance = (value: string, creditNormal: boolean) => {
   return `${money(neg ? value.slice(1) : value)} ${neg ? (creditNormal ? 'Dr' : 'Cr') : (creditNormal ? 'Cr' : 'Dr')}`
 }
 export function DailyBusinessActivityPage() {
+  const { owner } = useReportScope()
+  return <DailyBusinessActivityPageContent key={owner ?? 'unauthenticated'}/>
+}
+
+function DailyBusinessActivityPageContent() {
+  const { scope, owner, ready } = useReportScope()
   const { openModule, closeActiveTab } = useWorkspace()
   const params = new URLSearchParams(useLocation().search)
   const preview = params.get('view') === 'preview'
@@ -46,22 +53,22 @@ export function DailyBusinessActivityPage() {
   const [zoom, setZoom] = useState(100)
   const paperRef = useRef<HTMLElement>(null)
   const typesQuery = useQuery({
-    queryKey: ['daily-business-account-types'],
-    queryFn: () => apiFetch<{ account_types: AccountType[] }>('/api/reports/accounting/daily-business-activity/types'),
-    enabled: !preview,
+    queryKey: [...scope, 'daily-business-account-types'],
+    queryFn: ({ signal }) => apiFetch<{ account_types: AccountType[] }>('/api/reports/accounting/daily-business-activity/types', { signal }),
+    enabled: ready && (!preview),
   })
-  const selection = preview ? readPreviewSelection<Selection>(selectionKey) : null
+  const selection = preview ? readPreviewSelection<Selection>(owner, selectionKey) : null
   const reportQuery = useQuery({
-    queryKey: ['daily-business-report', selection],
-    queryFn: () => apiFetch<LedgerReport>('/api/reports/accounting/daily-business-activity/preview', {
-      method: 'POST',
+    queryKey: [...scope, 'daily-business-report', selection],
+    queryFn: ({ signal }) => apiFetch<LedgerReport>('/api/reports/accounting/daily-business-activity/preview', {
+      signal, method: 'POST',
       body: JSON.stringify({
         start_date: selection!.start,
         end_date: selection!.end,
         account_type_ulids: selection!.selected,
       }),
     }),
-    enabled: preview && Boolean(selection),
+    enabled: ready && (preview && Boolean(selection)),
   })
   const exportReport = (format: 'txt' | 'html' | 'csv') => {
     const paper = paperRef.current
@@ -171,7 +178,7 @@ export function DailyBusinessActivityPage() {
     <div className="dba-actions">
       <UiButton variant="default" label="Close" onClick={closeActiveTab} />
       <UiButton variant="info" label="View Report" disabled={invalid} onClick={() => {
-        savePreviewSelection<Selection>(selectionKey, { start, end, selected })
+        savePreviewSelection<Selection>(owner, selectionKey, { start, end, selected })
         openModule('/reports/daily/business-activity?view=preview')
       }} />
     </div>

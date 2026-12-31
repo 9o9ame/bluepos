@@ -1,3 +1,4 @@
+import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '../api/client'
@@ -132,13 +133,13 @@ export function StockActivityBetweenDatesPage() {
   const [zoom,setZoom]=useState(100)
   const paper=useRef<HTMLElement>(null)
   const query=useQuery({
-    queryKey:[session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports','stock-activity',mode,from,to,selectedSearch,page],
-    queryFn:()=>apiFetch<Report | DocumentReport>('/api/reports/products/stock-activity?'+new URLSearchParams({
+    queryKey:[REPORT_SCOPE_QUERY_KEY,session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports','stock-activity',mode,from,to,selectedSearch,page],
+    queryFn: ({ signal }) => apiFetch<Report | DocumentReport>('/api/reports/products/stock-activity?'+new URLSearchParams({
       from_date:from,to_date:to,q:selectedSearch,page:String(page),per_page:'100',
       view:mode==='document_cost'?'documents':mode==='sales_stock'?'sales_stock':'summary',
       ...(mode==='document_cost'?{include_sales_values:'1'}:{}),
-    }),{busy:'none'}),
-    enabled:preview&&!!from&&!!to&&from<=to,
+    }),{busy:'none',signal}),
+    enabled:Boolean(session) && (preview&&!!from&&!!to&&from<=to),
   })
   const report=query.data
   const summary = report && 'category_totals' in report.meta ? report as Report : null

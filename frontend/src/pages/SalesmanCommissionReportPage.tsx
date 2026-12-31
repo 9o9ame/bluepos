@@ -1,3 +1,4 @@
+import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '../api/client'
@@ -71,17 +72,17 @@ export function SalesmanCommissionReportPage(){
   const [zoom,setZoom]=useState(100)
   const paper=useRef<HTMLElement>(null)
   const options=useQuery({
-    queryKey:[session?.tenant.ulid,session?.membership.ulid,'salesman-commission-options'],
-    queryFn:()=>apiFetch<{data:{ulid:string;name:string;code:string}[]}>('/api/reports/sales/salesman-commission/options',{busy:'none'}),
-    enabled:!!session&&!preview,
+    queryKey:[REPORT_SCOPE_QUERY_KEY,session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'salesman-commission-options'],
+    queryFn: ({ signal }) => apiFetch<{data:{ulid:string;name:string;code:string}[]}>('/api/reports/sales/salesman-commission/options',{busy:'none',signal}),
+    enabled:Boolean(session) && (!!session&&!preview),
   })
   const query=useQuery({
-    queryKey:[session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,
+    queryKey:[REPORT_SCOPE_QUERY_KEY,session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,
       'reports','salesman-commission',from,to,page,salesman],
-    queryFn:()=>apiFetch<Result>('/api/reports/sales/salesman-commission?'+new URLSearchParams({
+    queryFn: ({ signal }) => apiFetch<Result>('/api/reports/sales/salesman-commission?'+new URLSearchParams({
       from_date:from,to_date:to,page:String(page),per_page:'100',...(salesman?{salesman_ulid:salesman}:{}),
-    }),{busy:'none'}),
-    enabled:preview&&Boolean(from&&to&&from<=to),
+    }),{busy:'none',signal}),
+    enabled:Boolean(session) && (preview&&Boolean(from&&to&&from<=to)),
   })
   const report=query.data
   if(!preview)return <section className="dba-page">
@@ -100,7 +101,7 @@ export function SalesmanCommissionReportPage(){
       {options.isError&&<p role="alert">Unable to load salesman choices. All salesmen can still be viewed.</p>}
     </div>
     {canConfigure&&<UiButton label="Configure Rates" variant="primary" onClick={()=>setConfigure(true)}/>}
-    {configure&&canConfigure&&session&&<SalesmanCommissionRatesDialog key={session.tenant.ulid} tenantUlid={session.tenant.ulid} onClose={()=>setConfigure(false)}/>}
+    {configure&&canConfigure&&session&&<SalesmanCommissionRatesDialog key={[session.tenant.ulid,session.branch.ulid,session.warehouse.ulid,session.membership.ulid].join(':')} onClose={()=>setConfigure(false)}/>}
     <div className="dba-actions">
       <UiButton variant="default" label="Close" onClick={closeActiveTab}/>
       <UiButton variant="info" label="View" disabled={!from||!to||from>to}

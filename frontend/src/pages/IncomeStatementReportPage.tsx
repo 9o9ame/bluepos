@@ -1,3 +1,4 @@
+import { useReportScope } from '../features/reports/reportScope'
 import { UiSkeleton } from '../components/ui/UiSkeleton'
 import { UiDatePicker } from '../components/ui/UiDatePicker'
 import { useRef, useState } from 'react'
@@ -25,22 +26,28 @@ const fmt = (amount:string) => {
   return n<0?'('+Math.abs(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:4})+')':n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:4})
 }
 export function IncomeStatementReportPage() {
+  const { owner } = useReportScope()
+  return <IncomeStatementReportPageContent key={owner ?? 'unauthenticated'}/>
+}
+
+function IncomeStatementReportPageContent() {
+  const { scope, owner, ready } = useReportScope()
   const {openModule,closeActiveTab}=useWorkspace()
   const preview=new URLSearchParams(useLocation().search).get('view')==='preview'
   const [date,setDate]=useState(today())
   const [zoom,setZoom]=useState(100)
   const [search,setSearch]=useState('')
   const paperRef=useRef<HTMLElement>(null)
-  const selection=preview?readPreviewSelection<Selection>(key):null
+  const selection=preview?readPreviewSelection<Selection>(owner, key):null
   const report=useQuery({
-    queryKey:['income-statement',selection],
-    enabled:preview && Boolean(selection),
-    queryFn:()=>apiFetch<Report>('/api/reports/accounting/income-statement/preview',{
-      method:'POST',body:JSON.stringify(selection),busy:'fetch',
+    queryKey:[...scope, 'income-statement',selection],
+    enabled:ready && (preview && Boolean(selection)),
+    queryFn: ({ signal }) => apiFetch<Report>('/api/reports/accounting/income-statement/preview',{
+      signal, method:'POST',body:JSON.stringify(selection),busy:'fetch',
     }),
   })
   const openPreview=()=>{
-    savePreviewSelection<Selection>(key,{as_of_date:date})
+    savePreviewSelection<Selection>(owner, key,{as_of_date:date})
     openModule('/reports/accounts/income-statement?view=preview')
   }
   const exportReport=(format:'txt'|'html'|'csv')=>{

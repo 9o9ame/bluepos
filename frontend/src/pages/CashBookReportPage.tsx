@@ -1,3 +1,4 @@
+import { useReportScope } from '../features/reports/reportScope'
 import { UiDateRangePicker } from '../components/ui/UiDateRangePicker'
 import { UiSkeleton } from '../components/ui/UiSkeleton'
 import { Fragment, useEffect, useRef, useState } from 'react'
@@ -72,6 +73,12 @@ function asLabel(date: string | null) {
 }
 
 export function CashBookReportPage() {
+  const { owner } = useReportScope()
+  return <CashBookReportPageContent key={owner ?? 'unauthenticated'}/>
+}
+
+function CashBookReportPageContent() {
+  const { scope, owner, ready } = useReportScope()
   const { openModule, closeActiveTab } = useWorkspace()
   const location = useLocation()
   const params = new URLSearchParams(location.search)
@@ -79,7 +86,7 @@ export function CashBookReportPage() {
   const flowPreview = params.get('view') === 'cash_flow_preview'
   const cashFlow = params.get('view') === 'cash_flow' || flowPreview
   const activeView = params.get('view') || ''
-  const stored = (preview || cashFlow) ? readPreviewSelection<CashSelection>(selectionKey(activeView)) : null
+  const stored = (preview || cashFlow) ? readPreviewSelection<CashSelection>(owner, selectionKey(activeView)) : null
   const [from, setFrom] = useState(params.get('start_date') || localDay().slice(0, 8) + '01')
   const [to, setTo] = useState(params.get('end_date') || localDay())
   const [includeBank, setIncludeBank] = useState(params.get('include_bank') === '1')
@@ -104,19 +111,19 @@ export function CashBookReportPage() {
   const [zoom, setZoom] = useState(100)
   const [copyLabel, setCopyLabel] = useState('Copy')
   const paperRef = useRef<HTMLElement>(null)
-  const accountsQuery = useQuery({ queryKey: ['cash-book-accounts'], queryFn: fetchCashBookAccounts })
+  const accountsQuery = useQuery({ queryKey: [...scope, 'cash-book-accounts'], enabled: ready, queryFn: ({ signal }) => fetchCashBookAccounts(signal) })
   // Match Sales Invoice finalize payment account choices, including bank accounts.
   const accounts = [...(accountsQuery.data?.accounts ?? [])].sort((a, b) => a.name.localeCompare(b.name))
   const reportQuery = useQuery({
-    queryKey: ['cash-book-report', from, to, includeBank, showPurchase, nonCashAlso, summaryOnly, group, accountUlids],
-    queryFn: () => fetchCashBookReport({
+    queryKey: [...scope, 'cash-book-report', from, to, includeBank, showPurchase, nonCashAlso, summaryOnly, group, accountUlids],
+    queryFn: ({ signal }) => fetchCashBookReport({
       start_date: from, end_date: to, include_bank: includeBank, show_purchase: showPurchase, non_cash_also: nonCashAlso, summary_only: summaryOnly,
       group_by: group, account_ulids: accountUlids,
-    }),
-    enabled: (preview || cashFlow) && Boolean(stored && from && to && from <= to),
+    }, signal),
+    enabled: ready && ((preview || cashFlow) && Boolean(stored && from && to && from <= to)),
   })
   const launch = (view: 'preview' | 'cash_flow' | 'cash_flow_preview') => {
-    savePreviewSelection<CashSelection>(selectionKey(view), {
+    savePreviewSelection<CashSelection>(owner, selectionKey(view), {
       from, to, includeBank, showPurchase, nonCashAlso, summaryOnly,
       showDetails, group, accountUlids,
     })

@@ -1,3 +1,4 @@
+import { useReportScope } from '../features/reports/reportScope'
 import { UiDateRangePicker } from '../components/ui/UiDateRangePicker'
 import { UiSkeleton } from '../components/ui/UiSkeleton'
 import { useRef, useState } from 'react'
@@ -24,7 +25,13 @@ const key='general-journal:preview'
 const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
 const amt=(v:string)=>/^0(?:\.0+)?$/.test(v)?'—':v.replace(/\B(?=(\d{3})+(?!\d))/g,',')
 const label=(v:string)=>v.replace(/_/g,' ').toUpperCase()
-export function GeneralJournalReportPage(){
+export function GeneralJournalReportPage() {
+  const { owner } = useReportScope()
+  return <GeneralJournalReportPageContent key={owner ?? 'unauthenticated'}/>
+}
+
+function GeneralJournalReportPageContent() {
+  const { scope, owner, ready } = useReportScope()
   const {openModule,closeActiveTab}=useWorkspace()
   const preview=new URLSearchParams(useLocation().search).get('view')==='preview'
   const [from,setFrom]=useState(today()),[to,setTo]=useState(today())
@@ -36,28 +43,28 @@ export function GeneralJournalReportPage(){
   const [balanceFrom,setBalanceFrom]=useState('0'),[balanceTo,setBalanceTo]=useState('0')
   const [zoom,setZoom]=useState(100),[search,setSearch]=useState('')
   const paperRef=useRef<HTMLElement>(null)
-  const options=useQuery({queryKey:['general-journal-options'],enabled:!preview,
-    queryFn:()=>apiFetch<{document_types:string[]}>('/api/reports/accounting/general-journal/options')})
+  const options=useQuery({queryKey:[...scope, 'general-journal-options'],enabled:ready && (!preview),
+    queryFn: ({ signal }) => apiFetch<{document_types:string[]}>('/api/reports/accounting/general-journal/options', { signal })})
   // Same as Trial Balance: posted, tenant/branch-scoped closing balances at To Date.
   // Independent of journal voucher filters; never derive trial balances from preview rows.
   const trialQuery=useQuery({
-    queryKey:['general-journal-trial-summary',to],
-    enabled:!preview && to.length===10,
-    queryFn:()=>apiFetch<{totals:{debit:string;credit:string;difference:string;difference_side:string}}>('/api/reports/accounting/trial-balance/preview',{
-      method:'POST',body:JSON.stringify({as_of_date:to}),busy:'fetch',
+    queryKey:[...scope, 'general-journal-trial-summary',to],
+    enabled:ready && (!preview && to.length===10),
+    queryFn: ({ signal }) => apiFetch<{totals:{debit:string;credit:string;difference:string;difference_side:string}}>('/api/reports/accounting/trial-balance/preview',{
+      signal, method:'POST',body:JSON.stringify({as_of_date:to}),busy:'fetch',
     }),
   })
-  const selected=preview?readPreviewSelection<Selection>(key):null
-  const report=useQuery({queryKey:['general-journal-preview',selected],enabled:preview&&Boolean(selected),
-    queryFn:()=>apiFetch<Result>('/api/reports/accounting/general-journal/preview',{
-      method:'POST',body:JSON.stringify(selected),busy:'fetch',
+  const selected=preview?readPreviewSelection<Selection>(owner, key):null
+  const report=useQuery({queryKey:[...scope, 'general-journal-preview',selected],enabled:ready && (preview&&Boolean(selected)),
+    queryFn: ({ signal }) => apiFetch<Result>('/api/reports/accounting/general-journal/preview',{
+      signal, method:'POST',body:JSON.stringify(selected),busy:'fetch',
     })})
   const openPreview=()=>{
     const params:Selection={from,to,document_types:types,narration,only_problematic:problematic,
       print_format:format,balance_mode:balanceMode,balance_from:balanceFrom,balance_to:balanceTo}
     if(transactionFrom) params.transaction_from=Number(transactionFrom)
     if(transactionTo) params.transaction_to=Number(transactionTo)
-    savePreviewSelection(key,params)
+    savePreviewSelection(owner, key,params)
     openModule('/reports/accounts/general-journal?view=preview')
   }
   const exportReport=(format:'txt'|'html'|'csv')=>{

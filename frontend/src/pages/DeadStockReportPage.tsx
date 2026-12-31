@@ -1,3 +1,4 @@
+import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '../api/client'
@@ -87,11 +88,11 @@ export function DeadStockReportPage() {
   const [zoom, setZoom] = useState(100)
   const paper = useRef<HTMLElement>(null)
   const query = useQuery({
-    queryKey: [session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports', 'dead-stock', days, asOf, mode, querySearch, page],
-    queryFn: () => apiFetch<Result>('/api/reports/products/dead-stock?' + new URLSearchParams({
+    queryKey: [REPORT_SCOPE_QUERY_KEY,session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports', 'dead-stock', days, asOf, mode, querySearch, page],
+    queryFn: ({ signal }) => apiFetch<Result>('/api/reports/products/dead-stock?' + new URLSearchParams({
       days, as_of: asOf, activity_mode: mode, q: querySearch, page: String(page), per_page: '100',
-    }), { busy: 'none' }),
-    enabled: preview && Boolean(asOf),
+    }), { busy: 'none', signal }),
+    enabled: Boolean(session) && (preview && Boolean(asOf)),
   })
   const rows = query.data?.data ?? []
   const meta = query.data?.meta

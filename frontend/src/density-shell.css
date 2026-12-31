@@ -647,3 +647,14 @@ html[data-density] #root .ui-button {
   font-weight: 500 !important;
   line-height: 1 !important;
 }
+
+/* The responsive title strip wraps on tablet/phone. Density's fixed desktop
+ * height must not clip the second row into the ribbon's pointer hit area. */
+@media (max-width: 1024px) {
+  .titlebar {
+    height: auto !important;
+    min-height: var(--ui-header-h) !important;
+    padding-block: 4px;
+    row-gap: 4px;
+  }
+}

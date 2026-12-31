@@ -1,3 +1,4 @@
+import { useReportScope } from '../features/reports/reportScope'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '../api/client'
@@ -17,15 +18,17 @@ type Rates = {data: Rate[]}
 
 const endpoint = '/api/reports/sales/salesman-commission/rates'
 
-export function SalesmanCommissionRatesDialog({tenantUlid, onClose}: {tenantUlid: string; onClose: () => void}) {
+export function SalesmanCommissionRatesDialog({onClose}: {onClose: () => void}) {
+  const {scope, ready} = useReportScope()
   const queryClient = useQueryClient()
   const feedback = useFeedback()
   const [salesman, setSalesman] = useState('')
   const [rate, setRate] = useState('')
-  const queryKey = [tenantUlid, 'salesman-commission-rates']
+  const queryKey = [...scope, 'salesman-commission-rates']
   const query = useQuery({
     queryKey,
-    queryFn: () => apiFetch<Rates>(endpoint, {busy: 'none'}),
+    queryFn: ({signal}) => apiFetch<Rates>(endpoint, {busy: 'none', signal}),
+    enabled: ready,
     staleTime: 0,
   })
   const selected = query.data?.data.find(row => row.ulid === salesman)

@@ -1,3 +1,4 @@
+import { useReportScope } from '../features/reports/reportScope'
 import { type CSSProperties, FormEvent, useEffect, useMemo, useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
@@ -90,18 +91,26 @@ const PAGE_MARGINS = {
 } as const
 
 export function ReportHeadingsPage() {
+  const { owner } = useReportScope()
+  return <ReportHeadingsPageContent key={owner ?? 'unauthenticated'}/>
+}
+
+function ReportHeadingsPageContent() {
+  const { scope, ready } = useReportScope()
   const { closeActiveTab } = useWorkspace()
   const canManage = useCan('settings.manage')
   const feedback = useFeedback()
   const queryClient = useQueryClient()
 
   const query = useQuery({
-    queryKey: ['report-headings'],
+    queryKey: [...scope, 'report-headings'],
+    enabled: ready,
     queryFn: fetchReportHeadings,
   })
 
   const businessSettingsQuery = useQuery({
-    queryKey: ['business-settings'],
+    queryKey: [...scope, 'business-settings'],
+    enabled: ready,
     queryFn: fetchBusinessSettings,
   })
 
@@ -192,7 +201,10 @@ export function ReportHeadingsPage() {
       }),
     onSuccess: async () => {
       feedback.success('Quick settings saved.')
-      await queryClient.invalidateQueries({ queryKey: ['business-settings'] })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['business-settings'] }),
+        queryClient.invalidateQueries({ queryKey: [...scope, 'business-settings'] }),
+      ])
     },
     onError: (error) => feedback.fromApiError(error, 'Unable to save quick settings.'),
   })
@@ -209,7 +221,7 @@ export function ReportHeadingsPage() {
     onSuccess: async (row) => {
       feedback.success('Report heading saved.')
       setSelectedUlid(row.ulid)
-      await queryClient.invalidateQueries({ queryKey: ['report-headings'] })
+      await queryClient.invalidateQueries({ queryKey: [...scope, 'report-headings'] })
     },
     onError: (error) => feedback.fromApiError(error, 'Unable to save report heading.'),
   })
@@ -227,7 +239,7 @@ export function ReportHeadingsPage() {
       setNewUsedFor('')
       setSelectedUlid(row.ulid)
       feedback.success('Report heading created.')
-      await queryClient.invalidateQueries({ queryKey: ['report-headings'] })
+      await queryClient.invalidateQueries({ queryKey: [...scope, 'report-headings'] })
     },
     onError: (error) => feedback.fromApiError(error, 'Unable to create report heading.'),
   })
@@ -237,7 +249,7 @@ export function ReportHeadingsPage() {
     onSuccess: async () => {
       setSelectedUlid(null)
       feedback.success('Report heading deleted.')
-      await queryClient.invalidateQueries({ queryKey: ['report-headings'] })
+      await queryClient.invalidateQueries({ queryKey: [...scope, 'report-headings'] })
     },
     onError: (error) => feedback.fromApiError(error, 'Unable to delete report heading.'),
   })
@@ -246,7 +258,7 @@ export function ReportHeadingsPage() {
     mutationFn: copyReportHeadingToOthers,
     onSuccess: async (result) => {
       feedback.success(`Heading copied to ${result.updated} other record(s).`)
-      await queryClient.invalidateQueries({ queryKey: ['report-headings'] })
+      await queryClient.invalidateQueries({ queryKey: [...scope, 'report-headings'] })
     },
     onError: (error) => feedback.fromApiError(error, 'Unable to copy report heading.'),
   })

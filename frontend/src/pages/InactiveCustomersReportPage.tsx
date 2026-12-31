@@ -1,3 +1,4 @@
+import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '../api/client'
@@ -53,12 +54,12 @@ export function InactiveCustomersReportPage(){
   const [zoom,setZoom]=useState(100)
   const paper=useRef<HTMLElement>(null)
   const query=useQuery({
-    queryKey:[session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports','inactive-customers',asOf,minDays,maxDays,includeNever,havingBalanceOnly,area,selected,page],
-    queryFn:()=>apiFetch<Result>('/api/reports/accounts/inactive-customers?'+new URLSearchParams({
+    queryKey:[REPORT_SCOPE_QUERY_KEY,session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports','inactive-customers',asOf,minDays,maxDays,includeNever,havingBalanceOnly,area,selected,page],
+    queryFn: ({ signal }) => apiFetch<Result>('/api/reports/accounts/inactive-customers?'+new URLSearchParams({
       as_of:asOf,min_days:String(minDays),max_days:String(maxDays),
       include_never:includeNever?'1':'0',having_balance_only:havingBalanceOnly?'1':'0',q:selected,area:area.trim(),page:String(page),per_page:'100',
-    }),{busy:'none'}),
-    enabled:preview&&!!asOf&&minDays>=1&&maxDays>=minDays&&maxDays<=3650,
+    }),{busy:'none',signal}),
+    enabled:Boolean(session) && (preview&&!!asOf&&minDays>=1&&maxDays>=minDays&&maxDays<=3650),
   })
   const report=query.data
   if(!preview)return <section className="dba-page">

@@ -10,9 +10,9 @@ export function fetchTrialBalanceReport(params: {
   as_of_date: string
   group_by: TrialBalanceGroupBy
   arrange_by: TrialBalanceArrangeBy
-}): Promise<TrialBalanceReport> {
+}, signal?: AbortSignal): Promise<TrialBalanceReport> {
   return apiFetch<TrialBalanceReport>('/api/reports/accounting/trial-balance/preview', {
-    method: 'POST', busy: 'fetch', body: JSON.stringify(params),
+    method: 'POST', signal, busy: 'fetch', body: JSON.stringify(params),
   })
 }
 
@@ -28,8 +28,8 @@ export function fetchTrialBalanceSixColumns(params: {
   party_categories?: string[]
   closing_operator?: string
   closing_amount?: string
-}): Promise<TrialBalanceSixColumnReport> {
+}, signal?: AbortSignal): Promise<TrialBalanceSixColumnReport> {
   return apiFetch<TrialBalanceSixColumnReport>('/api/reports/accounting/trial-balance/preview', {
-    method: 'POST', busy: 'fetch', body: JSON.stringify({mode: 'six_columns', ...params}),
+    method: 'POST', signal, busy: 'fetch', body: JSON.stringify({mode: 'six_columns', ...params}),
   })
 }

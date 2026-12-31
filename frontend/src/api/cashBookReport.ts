@@ -14,15 +14,15 @@ export type CashBookResult = {
   supplementary: { entry_ulid: string; date: string | null; trans_no: string; doc: string; description: string; type: 'non_cash' }[]
   totals: { opening: string; received: string; paid: string; closing: string }
 }
-export const fetchCashBookAccounts = () =>
-  apiFetch<{ accounts: CashBookAccount[] }>('/api/reports/accounting/cash-book/accounts', { busy: 'fetch' })
+export const fetchCashBookAccounts = (signal?: AbortSignal) =>
+  apiFetch<{ accounts: CashBookAccount[] }>('/api/reports/accounting/cash-book/accounts', { busy: 'fetch', signal })
 
 export function fetchCashBookReport(params: {
   start_date: string; end_date: string; account_ulids: string[]
   include_bank: boolean; show_purchase: boolean; non_cash_also: boolean; summary_only: boolean; group_by: 'none' | 'date' | 'document' | 'user' | 'area' | 'salesperson'
-}) {
+}, signal?: AbortSignal) {
   return apiFetch<CashBookResult>('/api/reports/accounting/cash-book/preview', {
-    method: 'POST',
+    method: 'POST', signal,
     busy: 'fetch',
     body: JSON.stringify(params),
   })

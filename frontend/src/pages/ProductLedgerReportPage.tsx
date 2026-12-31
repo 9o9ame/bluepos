@@ -1,3 +1,4 @@
+import { useReportScope } from '../features/reports/reportScope'
 import { UiDateRangePicker } from '../components/ui/UiDateRangePicker'
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -7,7 +8,6 @@ import { fetchProductLedgerReport } from '../api/inventory'
 import { PosDataGrid, type PosGridColumn } from '../components/desktop/PosDataGrid'
 import { UiButton } from '../components/ui/UiButton'
 import { ProductLookupGrid } from '../features/sales/ProductLookupGrid'
-import { useAuth } from '../features/auth/AuthProvider'
 import type { Product } from '../types/catalog'
 import type { ProductLedgerRow } from '../types/inventory'
 import './ProductLedgerReportPage.css'
@@ -66,7 +66,12 @@ function productLabel(product: Product) {
 }
 
 export function ProductLedgerReportPage() {
-  const { session } = useAuth()
+  const { owner } = useReportScope()
+  return <ProductLedgerReportPageContent key={owner ?? 'unauthenticated'}/>
+}
+
+function ProductLedgerReportPageContent() {
+  const { session, scope, ready } = useReportScope()
 
   const [productSearch, setProductSearch] = useState('')
   const [productLookupQuery, setProductLookupQuery] = useState('')
@@ -81,28 +86,29 @@ export function ProductLedgerReportPage() {
   const productInputRef = useRef<HTMLInputElement | null>(null)
 
   const productsQuery = useQuery({
-    queryKey: ['reports', 'product-ledger-products', deferredProductSearch],
-    queryFn: () => fetchProducts(
+    queryKey: [...scope, 'reports', 'product-ledger-products', deferredProductSearch],
+    enabled: ready,
+    queryFn: ({ signal }) => fetchProducts(
       {
         q: deferredProductSearch.trim() || undefined,
         per_page: 50,
         active_only: true,
         sales_lookup: true,
       },
-      { busy: 'none' },
+      { busy: 'none', signal },
     ),
   })
 
   const ledgerQuery = useQuery({
-    queryKey: ['reports', 'product-ledger', productUlid, fromDate, toDate, page],
-    queryFn: () => fetchProductLedgerReport({
+    queryKey: [...scope, 'reports', 'product-ledger', productUlid, fromDate, toDate, page],
+    queryFn: ({ signal }) => fetchProductLedgerReport({
       product_ulid: productUlid,
       from_date: fromDate,
       to_date: toDate,
       page,
       per_page: 100,
-    }),
-    enabled: Boolean(productUlid && fromDate && toDate && fromDate <= toDate),
+    }, signal),
+    enabled: ready && (Boolean(productUlid && fromDate && toDate && fromDate <= toDate)),
   })
 
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { fetchProductStockStatusReport } from '../api/inventory'
@@ -59,14 +60,14 @@ export function PriceListReportPage(){
   const [zoom,setZoom]=useState(100)
   const paper=useRef<HTMLElement>(null)
   const query=useQuery({
-    queryKey:[session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports','price-list',mode,selectedSearch,page],
-    queryFn:()=>fetchProductStockStatusReport({
+    queryKey:[REPORT_SCOPE_QUERY_KEY,session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports','price-list',mode,selectedSearch,page],
+    queryFn: ({signal})=>fetchProductStockStatusReport({
       q:selectedSearch||undefined,
       active_only:false,
       below_reorder:mode!=='prices',
       page,per_page:100,
-    }),
-    enabled:preview,
+    }, signal),
+    enabled:Boolean(session) && (preview),
   })
   const report=query.data
   const columnSet=formats[mode]

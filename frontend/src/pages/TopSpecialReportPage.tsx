@@ -1,3 +1,4 @@
+import { useReportScope } from '../features/reports/reportScope'
 import { UiDateRangePicker } from '../components/ui/UiDateRangePicker'
 import { UiSkeleton } from '../components/ui/UiSkeleton'
 import { useRef, useState } from 'react'
@@ -45,6 +46,12 @@ function CheckboxList({ items, selected, onChange }: {
   </div>
 }
 export function TopSpecialReportPage() {
+  const { owner } = useReportScope()
+  return <TopSpecialReportPageContent key={owner ?? 'unauthenticated'}/>
+}
+
+function TopSpecialReportPageContent() {
+  const { scope, owner, ready } = useReportScope()
   const { openModule, closeActiveTab } = useWorkspace()
   const params = new URLSearchParams(useLocation().search)
   const preview = params.get('view') === 'preview'
@@ -63,16 +70,16 @@ export function TopSpecialReportPage() {
   const [zoom, setZoom] = useState(100)
   const paperRef = useRef<HTMLElement>(null)
   const optionsQuery = useQuery({
-    queryKey: ['top-special-options'],
-    queryFn: () => apiFetch<Options>('/api/reports/top-special/options'),
-    enabled: !preview,
+    queryKey: [...scope, 'top-special-options'],
+    queryFn: ({ signal }) => apiFetch<Options>('/api/reports/top-special/options', { signal }),
+    enabled: ready && (!preview),
   })
   const options = optionsQuery.data
-  const selection = preview ? readPreviewSelection<Selection>(selectionKey) : null
+  const selection = preview ? readPreviewSelection<Selection>(owner, selectionKey) : null
   const resultQuery = useQuery({
-    queryKey: ['top-special', selection],
-    queryFn: () => apiFetch<Report>('/api/reports/top-special/preview', {
-      method: 'POST',
+    queryKey: [...scope, 'top-special', selection],
+    queryFn: ({ signal }) => apiFetch<Report>('/api/reports/top-special/preview', {
+      signal, method: 'POST',
       body: JSON.stringify({
         from: selection!.from, to: selection!.to, top: selection!.top,
         kind: selection!.kind, purchasing: selection!.purchasing ? '1' : '0',
@@ -81,11 +88,11 @@ export function TopSpecialReportPage() {
         party_ulids: selection!.partyIds, area: selection!.area,
       }),
     }),
-    enabled: preview && Boolean(selection),
+    enabled: ready && (preview && Boolean(selection)),
   })
   const data = resultQuery.data
   const goPreview = () => {
-    savePreviewSelection<Selection>(selectionKey, {
+    savePreviewSelection<Selection>(owner, selectionKey, {
       kind, from, to, top, quantity, purchasing, format,
       categoryIds, brandIds, partyIds, area,
     })

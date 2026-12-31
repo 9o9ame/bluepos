@@ -1,3 +1,4 @@
+import { useReportScope } from '../features/reports/reportScope'
 import { UiDateRangePicker } from '../components/ui/UiDateRangePicker'
 import { UiSkeleton } from '../components/ui/UiSkeleton'
 import { UiDatePicker } from '../components/ui/UiDatePicker'
@@ -8,7 +9,6 @@ import { ArrowLeft, ClipboardCopy, Download, Eye, FileCode, FileText, Minus, Plu
 import { fetchTrialBalanceReport, fetchTrialBalanceSixColumns } from '../api/reports'
 import { UiButton } from '../components/ui/UiButton'
 import { UiSelect } from '../components/ui/UiSelect'
-import { useAuth } from '../features/auth/AuthProvider'
 import { useWorkspace } from '../features/workspace/WorkspaceProvider'
 import type {
   TrialBalanceArrangeBy,
@@ -344,12 +344,17 @@ function SixColumnPreview({ report, separate, title, separatePages, datesOnly, t
 }
 
 export function TrialBalanceReportPage() {
-  const { session } = useAuth()
+  const { owner } = useReportScope()
+  return <TrialBalanceReportPageContent key={owner ?? 'unauthenticated'}/>
+}
+
+function TrialBalanceReportPageContent() {
+  const { session, scope, owner, ready } = useReportScope()
   const { closeActiveTab, openModule } = useWorkspace()
   const location = useLocation()
   const routeParams = new URLSearchParams(location.search)
   const viewParam = routeParams.get('view')
-  const rawSelection = viewParam ? readPreviewSelection<Partial<TrialSelection>>(selectionKey(viewParam)) : null
+  const rawSelection = viewParam ? readPreviewSelection<Partial<TrialSelection>>(owner, selectionKey(viewParam)) : null
   const storedSelection: TrialSelection | null = rawSelection ? {
     as_of_date: rawSelection.as_of_date || today(),
     start_date: rawSelection.start_date || today().slice(0, 8) + '01',
@@ -440,6 +445,7 @@ export function TrialBalanceReportPage() {
 
   const viewerQuery = useQuery({
     queryKey: [
+      ...scope,
       'reports',
       'trial-balance',
       viewParam,
@@ -447,21 +453,21 @@ export function TrialBalanceReportPage() {
       initialGroup,
       initialArrange,
     ],
-    queryFn: () => fetchTrialBalanceReport({
+    queryFn: ({ signal }) => fetchTrialBalanceReport({
       as_of_date: initialDate,
       group_by: viewParam === 'major_minor' ? 'level_wise' : initialGroup,
       arrange_by: viewParam === 'major_minor' ? 'code_asc' : initialArrange,
-    }),
-    enabled: isViewer && Boolean(storedSelection),
+    }, signal),
+    enabled: ready && (isViewer && Boolean(storedSelection)),
   })
 
   // The existing protected report endpoint supplies real account hierarchy names.
   const hierarchyQuery = useQuery({
-    queryKey: ['reports', 'trial-balance', 'hierarchy-options', endDate],
-    queryFn: () => fetchTrialBalanceReport({
+    queryKey: [...scope, 'reports', 'trial-balance', 'hierarchy-options', endDate],
+    queryFn: ({ signal }) => fetchTrialBalanceReport({
       as_of_date: endDate, group_by: 'level_wise', arrange_by: 'code_asc',
-    }),
-    enabled: isSixOptions,
+    }, signal),
+    enabled: ready && (isSixOptions),
   })
   const hierarchyRows = hierarchyQuery.data?.groups.flatMap((group) => group.rows) ?? []
   const uniqueHierarchy = (key: 'main_head' | 'account_type_head' | 'account_type') => {
@@ -495,19 +501,19 @@ export function TrialBalanceReportPage() {
   }
 
   const sixQuery = useQuery({
-    queryKey: ['reports', 'trial-balance', 'six-columns', startDate, endDate, sixGrouping, sixArrange, selectedMainHeads, selectedSubHeads, selectedAccountTypes, selectedDocumentTypes, selectedPartyCategories, closingOperator, closingAmount],
-    queryFn: () => fetchTrialBalanceSixColumns({
+    queryKey: [...scope, 'reports', 'trial-balance', 'six-columns', startDate, endDate, sixGrouping, sixArrange, selectedMainHeads, selectedSubHeads, selectedAccountTypes, selectedDocumentTypes, selectedPartyCategories, closingOperator, closingAmount],
+    queryFn: ({ signal }) => fetchTrialBalanceSixColumns({
       start_date: startDate, end_date: endDate, group_by: sixGrouping, arrange_by: sixArrange,
       main_heads: selectedMainHeads, sub_heads: selectedSubHeads, account_types: selectedAccountTypes,
       document_types: selectedDocumentTypes, party_categories: selectedPartyCategories,
       closing_operator: closingOperator || undefined, closing_amount: closingAmount,
-    }),
-    enabled: isSixViewer && Boolean(storedSelection),
+    }, signal),
+    enabled: ready && (isSixViewer && Boolean(storedSelection)),
   })
 
   const openSixView = (view: 'six_columns' | 'dr_cr_separate') => {
     const query = new URLSearchParams({ view, start_date: startDate, end_date: endDate, group_by: sixGrouping, arrange_by: sixArrange, report_title: sixTitle, separate_pages: sixSeparatePages ? '1' : '0', dates_only: sixDatesOnly ? '1' : '0', two_column: sixTwoColumn ? '1' : '0', show: sixShowCode ? 'code' : 'name', main_heads: selectedMainHeads.join(','), sub_heads: selectedSubHeads.join(','), account_types: selectedAccountTypes.join(','), document_types: selectedDocumentTypes.join(','), party_categories: selectedPartyCategories.join(','), closing_operator: closingOperator, closing_amount: closingAmount })
-    savePreviewSelection(selectionKey(view), Object.fromEntries(query.entries()) as TrialSelection)
+    savePreviewSelection(owner, selectionKey(view), Object.fromEntries(query.entries()) as TrialSelection)
     openModule('/reports/accounts/trial-balance?view=' + view)
   }
 
@@ -519,7 +525,7 @@ export function TrialBalanceReportPage() {
       arrange_by: view === 'major_minor' ? 'code_asc' : arrangeBy,
       separate_pages: separatePages ? '1' : '0',
     })
-    savePreviewSelection(selectionKey(view), Object.fromEntries(query.entries()) as TrialSelection)
+    savePreviewSelection(owner, selectionKey(view), Object.fromEntries(query.entries()) as TrialSelection)
     openModule('/reports/accounts/trial-balance?view=' + view)
   }
 
@@ -856,7 +862,7 @@ export function TrialBalanceReportPage() {
             <UiButton variant="default" label="Fit" onClick={() => setViewerZoom(100)} />
           </div>
           <UiButton variant="info" icon={<RefreshCw size={15}/>} label="Refresh" disabled={sixQuery.isFetching} onClick={() => void sixQuery.refetch()} />
-          <UiButton variant="default" icon={<ArrowLeft size={15}/>} label="Edit Options" onClick={() => { if (storedSelection) savePreviewSelection(selectionKey('six_options'), storedSelection); openModule('/reports/accounts/trial-balance?view=six_options') }} />
+          <UiButton variant="default" icon={<ArrowLeft size={15}/>} label="Edit Options" onClick={() => { if (storedSelection) savePreviewSelection(owner, selectionKey('six_options'), storedSelection); openModule('/reports/accounts/trial-balance?view=six_options') }} />
           <UiButton variant="info" icon={<X size={15}/>} label="Close" onClick={closeActiveTab} />
         </div>
         <div className="trial-balance-viewer-canvas">

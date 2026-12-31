@@ -399,13 +399,14 @@ export function fetchProducts(
   params: ProductListParams,
   options?: {
     busy?: 'block' | 'fetch' | 'none'
+    signal?: AbortSignal
   },
 ) {
   const search = buildProductSearch(params)
 
   return apiFetch<Paginated<Product>>(
     `/api/products?${search.toString()}`,
-    options?.busy ? { busy: options.busy } : undefined,
+    options ? { busy: options.busy, signal: options.signal } : undefined,
   )
 }
 

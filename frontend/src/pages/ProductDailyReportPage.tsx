@@ -1,3 +1,4 @@
+import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useLocation } from 'react-router-dom'
@@ -71,7 +72,7 @@ export function ProductDailyReportPage({ kind }: { kind: Kind }) {
   const [zoom, setZoom] = useState(100)
   const paperRef = useRef<HTMLElement>(null)
   const optionsQuery = useQuery({
-    queryKey: [...scope, 'daily-product-report-options'],
+    queryKey: [REPORT_SCOPE_QUERY_KEY,...scope, 'daily-product-report-options'],
     queryFn: ({signal}) => apiFetch<{ categories: Choice[]; brands: Choice[]; groupings: string[] }>('/api/reports/daily/product-options', {signal}),
     enabled: Boolean(session) && !preview,
   })
@@ -80,7 +81,7 @@ export function ProductDailyReportPage({ kind }: { kind: Kind }) {
     if (params.get(key) && (kind === 'groups' || key !== 'group_by')) reportParams.set(key, params.get(key)!)
   }
   const query = useQuery({
-    queryKey: [...scope, 'daily-product-report', kind, reportParams.toString()],
+    queryKey: [REPORT_SCOPE_QUERY_KEY,...scope, 'daily-product-report', kind, reportParams.toString()],
     queryFn: ({signal}) => apiFetch<Report>(endpointFor[kind] + '?' + reportParams.toString(), {signal}),
     enabled: Boolean(session) && preview && Boolean(params.get('from')) && Boolean(params.get('to')),
   })

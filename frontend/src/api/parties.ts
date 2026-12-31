@@ -148,16 +148,16 @@ export type PartyBankPayload = {
   sort_order?: number
 }
 
-export function fetchParties(type: PartyListFilter = 'all', options?: { expiredLicense?: boolean }) {
+export function fetchParties(type: PartyListFilter = 'all', options?: { expiredLicense?: boolean; signal?: AbortSignal }) {
   const params = new URLSearchParams()
   params.set('type', type && type !== 'all' ? type : 'all')
   if (options?.expiredLicense) params.set('expired_license', '1')
-  return apiFetch<{ data: Party[] }>(`/api/parties?${params.toString()}`).then((res) => res.data)
+  return apiFetch<{ data: Party[] }>(`/api/parties?${params.toString()}`, { signal: options?.signal }).then((res) => res.data)
 }
 
-export function fetchPartyProfiles(type: 'all' | PartyBusinessType = 'all') {
+export function fetchPartyProfiles(type: 'all' | PartyBusinessType = 'all', signal?: AbortSignal) {
   const params = new URLSearchParams({ type })
-  return apiFetch<{ data: Party[] }>(`/api/party-profiles?${params.toString()}`).then((res) => res.data)
+  return apiFetch<{ data: Party[] }>(`/api/party-profiles?${params.toString()}`, { signal }).then((res) => res.data)
 }
 
 export function fetchPartyProfile(identityUlid: string) {
@@ -417,13 +417,14 @@ export type PartyLedgerBalanceItem = {
   ulid: string
 }
 
-export async function fetchPartyLedgerBalances(items: PartyLedgerBalanceItem[]) {
+export async function fetchPartyLedgerBalances(items: PartyLedgerBalanceItem[], signal?: AbortSignal) {
   const balances: Record<string, string> = {}
 
   for (let offset = 0; offset < items.length; offset += 250) {
+    signal?.throwIfAborted()
     const chunk = items.slice(offset, offset + 250)
     const response = await apiFetch<{ balances: Record<string, string> }>('/api/parties/ledger-balances', {
-      method: 'POST',
+      method: 'POST', signal,
       body: JSON.stringify({ items: chunk }),
     })
     Object.assign(balances, response.balances)
@@ -436,11 +437,13 @@ export async function fetchPartyLedgerAll(
   partyUlid: string,
   type: PartyTypeApi,
   options?: PartyLedgerOptions,
+  signal?: AbortSignal,
 ): Promise<PartyLedger> {
   const first = await fetchPartyLedger(partyUlid, type, 1, {
     ...options,
     per_page: 100,
-  })
+  }, signal)
+  signal?.throwIfAborted()
 
   if (first.pagination.last_page <= 1) {
     return first
@@ -451,7 +454,7 @@ export async function fetchPartyLedgerAll(
       fetchPartyLedger(partyUlid, type, index + 2, {
         ...options,
         per_page: 100,
-      }),
+      }, signal),
     ),
   )
 
@@ -475,6 +478,7 @@ export function fetchPartyLedger(
   type: PartyTypeApi,
   page = 1,
   options?: PartyLedgerOptions,
+  signal?: AbortSignal,
 ) {
   const qs = new URLSearchParams({
     type,
@@ -493,7 +497,7 @@ export function fetchPartyLedger(
   if (options?.filter_by) qs.set('filter_by', options.filter_by)
   if (options?.only_for) qs.set('only_for', options.only_for)
   if (options?.sale_mode) qs.set('sale_mode', options.sale_mode)
-  return apiFetch<PartyLedger>(`/api/parties/${partyUlid}/ledger?${qs.toString()}`)
+  return apiFetch<PartyLedger>(`/api/parties/${partyUlid}/ledger?${qs.toString()}`, { signal })
 }
 
 export function ensurePartyLeafAccount(partyUlid: string, type: PartyTypeApi) {

@@ -1,3 +1,4 @@
+import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '../api/client'
@@ -79,11 +80,11 @@ export function OutstandingBalancesReportPage(){
   const [zoom,setZoom]=useState(100)
   const paper=useRef<HTMLElement>(null)
   const query=useQuery({
-    queryKey:[session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports','outstanding',asOf,partyType,mode,applied,page],
-    queryFn:()=>apiFetch<BalanceReport>('/api/reports/accounts/outstanding-balances?'+new URLSearchParams({
+    queryKey:[REPORT_SCOPE_QUERY_KEY,session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports','outstanding',asOf,partyType,mode,applied,page],
+    queryFn: ({ signal }) => apiFetch<BalanceReport>('/api/reports/accounts/outstanding-balances?'+new URLSearchParams({
       as_of:asOf,party_type:partyType,mode,q:applied,page:String(page),per_page:'100',
-    }),{busy:'none'}),
-    enabled:preview&&!!asOf,
+    }),{busy:'none',signal}),
+    enabled:Boolean(session) && (preview&&!!asOf),
   })
   const report=query.data
   const columns=fields[mode]

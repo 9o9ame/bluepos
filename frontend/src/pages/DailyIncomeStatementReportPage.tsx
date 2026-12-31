@@ -1,3 +1,4 @@
+import { useReportScope } from '../features/reports/reportScope'
 import { UiDateRangePicker } from '../components/ui/UiDateRangePicker'
 import { UiSkeleton } from '../components/ui/UiSkeleton'
 import { useRef, useState } from 'react'
@@ -35,6 +36,12 @@ const monthEnd = (month:string) => {
   return new Date(Date.UTC(year,m,0)).toISOString().slice(0,10)
 }
 export function DailyIncomeStatementReportPage() {
+  const { owner } = useReportScope()
+  return <DailyIncomeStatementReportPageContent key={owner ?? 'unauthenticated'}/>
+}
+
+function DailyIncomeStatementReportPageContent() {
+  const { scope, owner, ready } = useReportScope()
   const {openModule,closeActiveTab}=useWorkspace()
   const preview=new URLSearchParams(useLocation().search).get('view')==='preview'
   const [period,setPeriod]=useState('this_month')
@@ -53,16 +60,16 @@ export function DailyIncomeStatementReportPage() {
   const [zoom,setZoom]=useState(100)
   const [search,setSearch]=useState('')
   const paperRef=useRef<HTMLElement>(null)
-  const selection=preview?readPreviewSelection<Selection>(key):null
+  const selection=preview?readPreviewSelection<Selection>(owner, key):null
   const report=useQuery({
-    queryKey:['daily-income-statement',selection],
-    enabled:preview && Boolean(selection),
-    queryFn:()=>apiFetch<Report>('/api/reports/accounting/income-statement/period-preview',{
-      method:'POST',body:JSON.stringify(selection),busy:'fetch',
+    queryKey:[...scope, 'daily-income-statement',selection],
+    enabled:ready && (preview && Boolean(selection)),
+    queryFn: ({ signal }) => apiFetch<Report>('/api/reports/accounting/income-statement/period-preview',{
+      signal, method:'POST',body:JSON.stringify(selection),busy:'fetch',
     }),
   })
   const openPreview=()=>{
-    savePreviewSelection<Selection>(key,{from,to,period})
+    savePreviewSelection<Selection>(owner, key,{from,to,period})
     openModule('/reports/accounts/daily-income-statement?view=preview')
   }
   const exportReport=(format:'txt'|'html'|'csv')=>{

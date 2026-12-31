@@ -1,3 +1,4 @@
+import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '../api/client'
@@ -47,9 +48,9 @@ export function ExpiryStockReportPage(){
   const [zoom,setZoom]=useState(100)
   const paper=useRef<HTMLElement>(null)
   const query=useQuery({
-    queryKey:[session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports','expiry-stock',horizon,expired,filter,page],
-    queryFn:()=>apiFetch<Result>('/api/reports/products/expiry-stock?'+new URLSearchParams({horizon_days:horizon,include_expired:expired?'1':'0',q:filter,page:String(page),per_page:'100'}),{busy:'none'}),
-    enabled:preview,
+    queryKey:[REPORT_SCOPE_QUERY_KEY,session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports','expiry-stock',horizon,expired,filter,page],
+    queryFn: ({ signal }) => apiFetch<Result>('/api/reports/products/expiry-stock?'+new URLSearchParams({horizon_days:horizon,include_expired:expired?'1':'0',q:filter,page:String(page),per_page:'100'}),{busy:'none',signal}),
+    enabled:Boolean(session) && (preview),
   })
   const result=query.data
   if(!preview)return <section className="dba-page">

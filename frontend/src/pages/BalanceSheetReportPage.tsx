@@ -1,3 +1,4 @@
+import { useReportScope } from '../features/reports/reportScope'
 import { UiSkeleton } from '../components/ui/UiSkeleton'
 import { UiDatePicker } from '../components/ui/UiDatePicker'
 import { useRef, useState } from 'react'
@@ -29,6 +30,12 @@ const money = (value:string) => {
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')+(decimal.replace(/0+$/,'') ? '.'+decimal.replace(/0+$/,'') : '')
 }
 export function BalanceSheetReportPage() {
+  const { owner } = useReportScope()
+  return <BalanceSheetReportPageContent key={owner ?? 'unauthenticated'}/>
+}
+
+function BalanceSheetReportPageContent() {
+  const { scope, owner, ready } = useReportScope()
   const {openModule,closeActiveTab} = useWorkspace()
   const preview = new URLSearchParams(useLocation().search).get('view') === 'preview'
   const [tab,setTab] = useState<'main'|'additional'>('main')
@@ -40,21 +47,21 @@ export function BalanceSheetReportPage() {
   const [zoom,setZoom] = useState(100)
   const [search,setSearch] = useState('')
   const paperRef = useRef<HTMLElement>(null)
-  const selection = preview ? readPreviewSelection<Selection>(key) : null
+  const selection = preview ? readPreviewSelection<Selection>(owner, key) : null
   const optionsQuery = useQuery({
-    queryKey:['balance-sheet-types'],
-    queryFn:()=>apiFetch<{account_types:AccountType[]}>('/api/reports/accounting/balance-sheet/options'),
-    enabled:!preview,
+    queryKey:[...scope, 'balance-sheet-types'],
+    queryFn: ({ signal }) => apiFetch<{account_types:AccountType[]}>('/api/reports/accounting/balance-sheet/options', { signal }),
+    enabled:ready && (!preview),
   })
   const reportQuery = useQuery({
-    queryKey:['balance-sheet-preview',selection],
-    queryFn:()=>apiFetch<BalanceResult>('/api/reports/accounting/balance-sheet/preview',{
-      method:'POST',busy:'fetch',body:JSON.stringify(selection),
+    queryKey:[...scope, 'balance-sheet-preview',selection],
+    queryFn: ({ signal }) => apiFetch<BalanceResult>('/api/reports/accounting/balance-sheet/preview',{
+      signal, method:'POST',busy:'fetch',body:JSON.stringify(selection),
     }),
-    enabled:preview && Boolean(selection),
+    enabled:ready && (preview && Boolean(selection)),
   })
   const openPreview = () => {
-    savePreviewSelection<Selection>(key,{
+    savePreviewSelection<Selection>(owner, key,{
       as_of_date:date,summarized,arrange_by_ids:arrangeIds,
       account_type_ulids:selectedTypes,party_groups:partyGroups,
     })

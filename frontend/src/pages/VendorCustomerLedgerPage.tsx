@@ -1,7 +1,8 @@
+import { useReportScope } from '../features/reports/reportScope'
 import { UiDateRangePicker } from '../components/ui/UiDateRangePicker'
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, Eye, Plus, Printer, XCircle } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
+import { isCancelledError, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   fetchParties,
   fetchPartyLedger,
@@ -139,6 +140,13 @@ function buildLedgerRows(
 }
 
 export function VendorCustomerLedgerPage() {
+  const { scope } = useReportScope()
+  return <VendorCustomerLedgerPageContent key={JSON.stringify(scope)}/>
+}
+
+function VendorCustomerLedgerPageContent() {
+  const { scope, ready } = useReportScope()
+  const queryClient = useQueryClient()
   const { closeActiveTab } = useWorkspace()
   const feedback = useFeedback()
 
@@ -166,18 +174,23 @@ export function VendorCustomerLedgerPage() {
   const [remarksFontSize, setRemarksFontSize] = useState(9)
   const [previewLedgers, setPreviewLedgers] = useState<LedgerPreviewEntry[]>([])
   const [previewLoading, setPreviewLoading] = useState(false)
+  const previewController = useRef<AbortController | null>(null)
+  useEffect(() => () => previewController.current?.abort(), [])
 
 
   const profilesQuery = useQuery({
-    queryKey: ['ledger-party-profiles'],
-    queryFn: () => fetchPartyProfiles('all'),
+    queryKey: [...scope, 'ledger-party-profiles'],
+    enabled: ready,
+    queryFn: ({ signal }) => fetchPartyProfiles('all', signal),
   })
   const manualAccountsQuery = useQuery({
-    queryKey: ['ledger-manual-accounts'],
-    queryFn: () => fetchParties('account'),
+    queryKey: [...scope, 'ledger-manual-accounts'],
+    enabled: ready,
+    queryFn: ({ signal }) => fetchParties('account', { signal }),
   })
   const accountTypesQuery = useQuery({
-    queryKey: ['ledger-account-types'],
+    queryKey: [...scope, 'ledger-account-types'],
+    enabled: ready,
     queryFn: fetchAccountTypes,
   })
 
@@ -193,16 +206,17 @@ export function VendorCustomerLedgerPage() {
   const selected = rows.find((row) => row.key === selectedKey) ?? null
 
   const balancesQuery = useQuery({
-    queryKey: ['ledger-balances', rows.map((row) => row.key).join('|')],
-    enabled: showBalances && rows.length > 0,
-    queryFn: () => fetchPartyLedgerBalances(
-      rows.map((row) => ({ type: row.partyType, ulid: row.ulid })),
+    queryKey: [...scope, 'ledger-balances', rows.map((row) => row.key).join('|')],
+    enabled: ready && (showBalances && rows.length > 0),
+    queryFn: ({ signal }) => fetchPartyLedgerBalances(
+      rows.map((row) => ({ type: row.partyType, ulid: row.ulid })), signal,
     ),
     staleTime: 30_000,
   })
 
   const filterOptionsQuery = useQuery({
     queryKey: [
+      ...scope,
       'ledger-filter-options',
       selected?.key ?? '',
       allDates,
@@ -213,15 +227,15 @@ export function VendorCustomerLedgerPage() {
       saleMode,
       filterBy,
     ],
-    enabled: Boolean(selected && filterBy),
-    queryFn: () => fetchPartyLedger(selected!.ulid, selected!.partyType, 1, {
+    enabled: ready && (Boolean(selected && filterBy)),
+    queryFn: ({ signal }) => fetchPartyLedger(selected!.ulid, selected!.partyType, 1, {
       date_from: allDates ? undefined : dateFrom,
       date_to: allDates ? undefined : dateTo,
       include_opening_balance: includeOpeningBalance,
       document_types: selectedDocumentTypes.length > 0 ? selectedDocumentTypes : undefined,
       sale_mode: saleMode ? (saleMode as 'wholesale' | 'non_wholesale') : undefined,
       per_page: 1,
-    }),
+    }, signal),
   })
 
   const onlyForOptions = filterBy
@@ -287,6 +301,7 @@ export function VendorCustomerLedgerPage() {
   }, [rows, selectedKeys, showBalances, balancesQuery.data, balancesQuery.isFetching])
 
   async function openPreview(target: LedgerPartyRow | null = null) {
+    if (previewController.current) return
     const targets = target
       ? [target]
       : selectedKeys.length > 0
@@ -304,28 +319,36 @@ export function VendorCustomerLedgerPage() {
       return
     }
 
+    const controller = new AbortController()
+    previewController.current = controller
     setPreviewLoading(true)
     try {
-      const ledgers = await Promise.all(
-        targets.map(async (item): Promise<LedgerPreviewEntry> => ({
+      const options = {
+        date_from: allDates ? undefined : dateFrom,
+        date_to: allDates ? undefined : dateTo,
+        include_opening_balance: includeOpeningBalance,
+        document_types: selectedDocumentTypes.length > 0 ? selectedDocumentTypes : undefined,
+        group_by: groupBy || undefined,
+        filter_by: filterBy || undefined,
+        only_for: filterBy && onlyFor ? onlyFor : undefined,
+        sale_mode: saleMode ? (saleMode as 'wholesale' | 'non_wholesale') : undefined,
+      }
+      // Register even the imperative modal preview as a scoped report query so
+      // a branch transition cancels it before the server changes location.
+      const ledgers = await queryClient.fetchQuery({
+        queryKey: [...scope, 'ledger-manual-preview', targets.map(item => item.key), options],
+        staleTime: 0, gcTime: 0,
+        queryFn: ({signal}) => Promise.all(targets.map(async (item): Promise<LedgerPreviewEntry> => ({
           key: item.key,
-          ledger: await fetchPartyLedgerAll(item.ulid, item.partyType, {
-            date_from: allDates ? undefined : dateFrom,
-            date_to: allDates ? undefined : dateTo,
-            include_opening_balance: includeOpeningBalance,
-            document_types: selectedDocumentTypes.length > 0 ? selectedDocumentTypes : undefined,
-            group_by: groupBy || undefined,
-            filter_by: filterBy || undefined,
-            only_for: filterBy && onlyFor ? onlyFor : undefined,
-            sale_mode: saleMode ? (saleMode as 'wholesale' | 'non_wholesale') : undefined,
-          }),
-        })),
-      )
-      setPreviewLedgers(ledgers)
+          ledger: await fetchPartyLedgerAll(item.ulid, item.partyType, options, AbortSignal.any([signal, controller.signal])),
+        }))),
+      })
+      if (!controller.signal.aborted) setPreviewLedgers(ledgers)
     } catch (error) {
-      feedback.error(error instanceof Error ? error.message : 'Unable to load ledger.', 'Ledger')
+      if (!controller.signal.aborted && !isCancelledError(error)) feedback.error(error instanceof Error ? error.message : 'Unable to load ledger.', 'Ledger')
     } finally {
-      setPreviewLoading(false)
+      if (previewController.current === controller) previewController.current = null
+      if (!controller.signal.aborted) setPreviewLoading(false)
     }
   }
 

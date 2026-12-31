@@ -1,3 +1,4 @@
+import { useReportScope } from '../features/reports/reportScope'
 import { UiDateRangePicker } from '../components/ui/UiDateRangePicker'
 import { UiSkeleton } from '../components/ui/UiSkeleton'
 import { Fragment, useRef, useState } from 'react'
@@ -5,7 +6,6 @@ import { useQuery } from '@tanstack/react-query'
 import { useLocation } from 'react-router-dom'
 import { apiFetch } from '../api/client'
 import { UiButton } from '../components/ui/UiButton'
-import { useAuth } from '../features/auth/AuthProvider'
 import { ReportViewerToolbar } from '../components/reports/ReportViewerToolbar'
 import { useWorkspace } from '../features/workspace/WorkspaceProvider'
 import './TotalTurnoverReportPage.css'
@@ -18,9 +18,10 @@ type TurnoverSelection = {
   from: string; to: string; above: string; period: Period; group: string; types: string[]
 }
 const selectionKey = (mode: string) => 'bluepos:total-turnover:' + mode
-const readSelection = (mode: string): TurnoverSelection | null => {
+const readSelection = (owner: string | null, mode: string): TurnoverSelection | null => {
   try {
-    const saved = sessionStorage.getItem(selectionKey(mode))
+    if (!owner) return null
+    const saved = sessionStorage.getItem(owner + ':' + selectionKey(mode))
     if (!saved) return null
     const parsed: unknown = JSON.parse(saved)
     if (!parsed || typeof parsed !== 'object') return null
@@ -68,7 +69,12 @@ const recoveryPercent = (movement: string, recovery: string) => {
   return (negative ? '-' : '') + String(abs / 100n) + (fraction ? '.' + fraction : '') + '%'
 }
 export function TotalTurnoverReportPage() {
-  const { session } = useAuth()
+  const { owner } = useReportScope()
+  return <TotalTurnoverReportPageContent key={owner ?? 'unauthenticated'}/>
+}
+
+function TotalTurnoverReportPageContent() {
+  const { session, scope, owner, ready } = useReportScope()
   const { openModule, closeActiveTab } = useWorkspace()
   const params = new URLSearchParams(useLocation().search)
   const preview = params.get('view') === 'preview'
@@ -83,12 +89,12 @@ export function TotalTurnoverReportPage() {
   const [search,setSearch] = useState('')
   const [zoom,setZoom] = useState(100)
   const paperRef = useRef<HTMLElement>(null)
-  const typesQuery = useQuery({ queryKey:['total-turnover-types'],
-    queryFn:()=>apiFetch<{account_types:AccountType[]}>('/api/reports/accounting/total-turnover/options'),
-    enabled:!preview })
+  const typesQuery = useQuery({ queryKey:[...scope, 'total-turnover-types'],
+    queryFn: ({ signal }) => apiFetch<{account_types:AccountType[]}>('/api/reports/accounting/total-turnover/options', { signal }),
+    enabled:ready && (!preview)})
   // Keep filter selections out of the address bar. Each preview mode has its
   // own same-tab session snapshot so workspace switching and refresh are stable.
-  const selection = preview ? readSelection(mode) : null
+  const selection = preview ? readSelection(owner, mode) : null
   const previewQuery = new URLSearchParams()
   if (selection) {
     previewQuery.set('from', selection.from)
@@ -100,14 +106,14 @@ export function TotalTurnoverReportPage() {
     selection.types.forEach((id, i) => previewQuery.set('account_type_ulids[' + i + ']', id))
   }
   const resultQuery = useQuery({
-    queryKey: ['total-turnover', mode, previewQuery.toString()],
-    enabled: preview && Boolean(selection),
-    queryFn: () => apiFetch<Result>('/api/reports/accounting/total-turnover?' + previewQuery.toString()),
+    queryKey: [...scope, 'total-turnover', mode, previewQuery.toString()],
+    enabled: ready && (preview && Boolean(selection)),
+    queryFn: ({ signal }) => apiFetch<Result>('/api/reports/accounting/total-turnover?' + previewQuery.toString(), { signal }),
   })
   const data = resultQuery.data
   const openPreview = (selectedMode: string) => {
     const snapshot: TurnoverSelection = {from, to, above, period, group: partyGroup, types: groups}
-    sessionStorage.setItem(selectionKey(selectedMode), JSON.stringify(snapshot))
+    if (owner) sessionStorage.setItem(owner + ':' + selectionKey(selectedMode), JSON.stringify(snapshot))
     openModule('/reports/accounts/total-turnover?view=preview&mode=' + selectedMode)
   }
   const exportFile = (kind:'txt'|'html'|'csv') => {

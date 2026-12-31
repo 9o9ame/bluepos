@@ -443,7 +443,7 @@ export function fetchProductStockStatusReport(params?: {
   below_reorder?: boolean
   page?: number
   per_page?: number
-}) {
+}, signal?: AbortSignal) {
   const search = new URLSearchParams()
   if (params?.q) search.set('q', params.q)
   if (params?.active_only) search.set('active_only', '1')
@@ -455,7 +455,7 @@ export function fetchProductStockStatusReport(params?: {
 
   return apiFetch<ProductStockStatusReport>(
     `/api/reports/products/stock-status?${search.toString()}`,
-    { busy: 'none' },
+    { busy: 'none', signal },
   )
 }
 
@@ -465,7 +465,7 @@ export function fetchProductLedgerReport(params: {
   to_date: string
   page?: number
   per_page?: number
-}) {
+}, signal?: AbortSignal) {
   const search = new URLSearchParams({
     product_ulid: params.product_ulid,
     from_date: params.from_date,
@@ -476,6 +476,6 @@ export function fetchProductLedgerReport(params: {
 
   return apiFetch<ProductLedgerReport>(
     `/api/reports/products/ledger?${search.toString()}`,
-    { busy: 'none' },
+    { busy: 'none', signal },
   )
 }

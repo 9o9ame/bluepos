@@ -1,3 +1,4 @@
+import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '../api/client'
@@ -61,11 +62,11 @@ export function ProductGlGridPage() {
   const [zoom, setZoom] = useState(100)
   const paper = useRef<HTMLElement>(null)
   const query = useQuery({
-    queryKey: [session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports', 'product-gl-grid', fromDate, toDate, appliedSearch, page],
-    queryFn: () => apiFetch<GridResult>('/api/reports/products/gl-grid?' + new URLSearchParams({
+    queryKey: [REPORT_SCOPE_QUERY_KEY,session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'reports', 'product-gl-grid', fromDate, toDate, appliedSearch, page],
+    queryFn: ({ signal }) => apiFetch<GridResult>('/api/reports/products/gl-grid?' + new URLSearchParams({
       from_date: fromDate, to_date: toDate, q: appliedSearch, page: String(page), per_page: '100',
-    }), {busy:'none'}),
-    enabled: preview && Boolean(fromDate && toDate && fromDate <= toDate),
+    }), {busy:'none',signal}),
+    enabled: Boolean(session) && (preview && Boolean(fromDate && toDate && fromDate <= toDate)),
   })
   const report = query.data
   const totals = report?.meta.totals

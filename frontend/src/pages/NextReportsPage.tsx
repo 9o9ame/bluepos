@@ -1,3 +1,4 @@
+import { REPORT_SCOPE_QUERY_KEY } from '../features/reports/reportScope'
 import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useLocation } from 'react-router-dom'
@@ -27,7 +28,7 @@ function useReportOptions(resource: 'products' | 'accounts', value: string, enab
   }, [search])
   const ready = search.trim() === term
   const pages = useInfiniteQuery({
-    queryKey: [...scope, 'next-report-options', resource, term],
+    queryKey: [REPORT_SCOPE_QUERY_KEY,...scope, 'next-report-options', resource, term],
     initialPageParam: 1,
     queryFn: ({pageParam, signal}) => apiFetch<OptionPage>('/api/reports/next/options?' + new URLSearchParams({
       resource, q: term, page: String(pageParam),
@@ -36,7 +37,7 @@ function useReportOptions(resource: 'products' | 'accounts', value: string, enab
     enabled: enabled && !!session && ready,
   })
   const selected = useQuery({
-    queryKey: [...scope, 'next-report-option', resource, value],
+    queryKey: [REPORT_SCOPE_QUERY_KEY,...scope, 'next-report-option', resource, value],
     queryFn: ({signal}) => apiFetch<{selected: Choice}>('/api/reports/next/options?' + new URLSearchParams({
       resource, selected_ulid: value,
     }), {signal, busy:'none'}),
@@ -173,9 +174,9 @@ function NextReportsContent({ kind }: { kind: Kind }) {
     return query.toString()
   })()
   const reportQuery = useQuery({
-    queryKey: [session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'next-report',kind,queryString],
+    queryKey: [REPORT_SCOPE_QUERY_KEY,session?.tenant.ulid,session?.branch.ulid,session?.warehouse.ulid,session?.membership.ulid,'next-report',kind,queryString],
     queryFn: ({signal}) => apiFetch<ReportResult>(selected.endpoint + '?' + queryString,{signal}),
-    enabled: preview && Boolean(params.get('from')) && Boolean(params.get('to')),
+    enabled: Boolean(session) && preview && Boolean(params.get('from')) && Boolean(params.get('to')),
   })
   const report = reportQuery.data
   const rows: Record<string, unknown>[] = !report
