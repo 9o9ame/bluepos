@@ -1,3 +1,10 @@
+## 2026-12-31 — RR-11 verified returns (pilot Stage A)
+
+- Partial multi-lot linked customer returns and verified general customer/supplier returns, with explicit base quantities, per-source immutable caps and revalidated draft evidence. Two nullable JSON fields on existing return-line tables; no new table. Old return draft against an amended source is refused.
+- Lot tracking activation stays OFF by default; opening/adjustment/count, amendments and reconciliation repair remain pending. See [pilot status](BLUEPOS_LOT_INVENTORY.md).
+
+---
+
 ## 2026-12-31 — RR-11 verified lot/expiry inventory initial pilot
 
 - One new lot projection table, immutable allocation evidence on existing stock movements, and warehouse-specific physical activation. New activation stays disabled while remaining lot-specific operations are pending; no legacy stock is assigned guessed batches.

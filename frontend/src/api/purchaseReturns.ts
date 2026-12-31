@@ -1,3 +1,4 @@
+import type { ReturnLotInput } from './productLots'
 import { apiFetch } from './client'
 import type { Paginated } from '../types/catalog'
 import type {
@@ -113,6 +114,7 @@ export function createPurchaseReturnLine(
   payload: {
     purchase_line_ulid?: string
     product_ulid?: string
+    lot_inputs?: ReturnLotInput | null
     quantity: string
     unit_cost?: string
     discount_amount?: string
@@ -135,6 +137,7 @@ export function updatePurchaseReturnLine(
   payload: Partial<{
     purchase_line_ulid: string
     product_ulid: string
+    lot_inputs?: ReturnLotInput | null
     quantity: string
     unit_cost: string
     discount_amount: string

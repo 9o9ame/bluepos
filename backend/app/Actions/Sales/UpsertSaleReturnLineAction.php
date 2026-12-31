@@ -38,7 +38,7 @@ class UpsertSaleReturnLineAction
 
         return DB::transaction(function () use ($document, $data, $line): SaleReturnLine {
             $document = SaleReturn::query()
-                ->with('sale')
+                ->with(['sale', 'warehouse'])
                 ->whereKey($document->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -47,16 +47,50 @@ class UpsertSaleReturnLineAction
                 throw new ApiException('DOCUMENT_POSTED', 'Posted sales returns cannot be edited.', 422);
             }
 
-            $payload = $document->sale_id !== null
-                ? $this->invoicePayload($document, $data, $line)
-                : $this->generalPayload($document, $data, $line);
-
             if ($line) {
                 $line = SaleReturnLine::query()
                     ->whereKey($line->id)
                     ->where('sale_return_id', $document->id)
                     ->lockForUpdate()
                     ->firstOrFail();
+            }
+
+            $payload = $document->sale_id !== null
+                ? $this->invoicePayload($document, $data, $line)
+                : $this->generalPayload($document, $data, $line);
+
+            $allocator = app(\App\Actions\Inventory\ProductLotAllocator::class);
+            $sameLine = $line && (int) $line->product_id === (int) $payload['product_id']
+                && (int) $line->sale_item_id === (int) ($payload['sale_item_id'] ?? null)
+                && bccomp((string) $line->stock_quantity, (string) $payload['stock_quantity'], 6) === 0;
+            // A quantity/source/product edit cannot silently keep a physical
+            // selection for the old draft. A price or notes edit preserves it.
+            $input = array_key_exists('lot_inputs', $data) ? $data['lot_inputs'] : ($sameLine ? $line->lot_inputs : null);
+            $payload['lot_inputs'] = null;
+            if ($input !== null) {
+                $product = Product::query()->forTenant($this->tenantContext->tenantId())->findOrFail($payload['product_id']);
+                $payload['lot_inputs'] = $allocator->normalizeReturnInputs(
+                    $document->warehouse, $product, $input, (string) $payload['stock_quantity'],
+                    $payload['sale_item_id'] === null,
+                );
+                if ($payload['sale_item_id'] !== null) {
+                    $sourceLine = \App\Models\SaleItem::query()
+                        ->whereKey($payload['sale_item_id'])
+                        ->where('sale_id', $document->sale_id)->firstOrFail();
+                    $options = $allocator->returnableLots($document->warehouse, $product,
+                        \App\Enums\StockMovementType::SaleReturn, [
+                            'document_ulid' => $document->sale->ulid, 'line_ulid' => $sourceLine->ulid,
+                        ]);
+                    $available = array_column($options['returnable_lots'], 'quantity', 'lot_ulid');
+                    foreach ($payload['lot_inputs']['entries'] as $entry) {
+                        if (! isset($available[$entry['lot_ulid']]) || bccomp($entry['quantity'], $available[$entry['lot_ulid']], 6) > 0) {
+                            throw new ApiException('LOT_RETURN_EXCEEDS_SOURCE', 'Selected lot is outside the original verified return budget.', 422);
+                        }
+                    }
+                }
+            }
+
+            if ($line) {
                 $line->fill($payload);
                 $line->save();
                 $event = 'SALE_RETURN_LINE_UPDATED';

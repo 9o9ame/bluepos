@@ -33,6 +33,10 @@ class PurchaseReturnLineResource extends JsonResource
             'expiry_date' => $this->expiry_date?->toDateString(),
             'reason' => $this->reason,
             'notes' => $this->notes,
+            'lot_inputs' => $this->lot_inputs ? [
+                'verified' => (bool) $this->lot_inputs['verified'],
+                'entries' => $this->lot_inputs['entries'],
+            ] : null,
             'product' => $this->whenLoaded('product', function () {
                 return [
                     'ulid' => $this->product->ulid,

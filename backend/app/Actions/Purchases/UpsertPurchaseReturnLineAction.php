@@ -37,7 +37,7 @@ class UpsertPurchaseReturnLineAction
 
         return DB::transaction(function () use ($document, $data, $line): PurchaseReturnLine {
             $document = PurchaseReturn::query()
-                ->with('purchaseInvoice')
+                ->with(['purchaseInvoice', 'warehouse'])
                 ->whereKey($document->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -46,16 +46,50 @@ class UpsertPurchaseReturnLineAction
                 throw new ApiException('DOCUMENT_POSTED', 'Posted purchase returns cannot be edited.', 422);
             }
 
-            $payload = $document->purchase_invoice_id !== null
-                ? $this->invoicePayload($document, $data, $line)
-                : $this->generalPayload($document, $data, $line);
-
             if ($line) {
                 $line = PurchaseReturnLine::query()
                     ->whereKey($line->id)
                     ->where('purchase_return_id', $document->id)
                     ->lockForUpdate()
                     ->firstOrFail();
+            }
+
+            $payload = $document->purchase_invoice_id !== null
+                ? $this->invoicePayload($document, $data, $line)
+                : $this->generalPayload($document, $data, $line);
+
+            $allocator = app(\App\Actions\Inventory\ProductLotAllocator::class);
+            $sameLine = $line && (int) $line->product_id === (int) $payload['product_id']
+                && (int) $line->purchase_invoice_line_id === (int) ($payload['purchase_invoice_line_id'] ?? null)
+                && bccomp((string) $line->base_quantity, (string) $payload['base_quantity'], 6) === 0;
+            // A quantity/source/product edit cannot silently keep a physical
+            // selection for the old draft. A price or notes edit preserves it.
+            $input = array_key_exists('lot_inputs', $data) ? $data['lot_inputs'] : ($sameLine ? $line->lot_inputs : null);
+            $payload['lot_inputs'] = null;
+            if ($input !== null) {
+                $product = Product::query()->forTenant($this->tenantContext->tenantId())->findOrFail($payload['product_id']);
+                $payload['lot_inputs'] = $allocator->normalizeReturnInputs(
+                    $document->warehouse, $product, $input, (string) $payload['base_quantity'],
+                    false,
+                );
+                if ($payload['purchase_invoice_line_id'] !== null) {
+                    $sourceLine = \App\Models\PurchaseInvoiceLine::query()
+                        ->whereKey($payload['purchase_invoice_line_id'])
+                        ->where('purchase_invoice_id', $document->purchase_invoice_id)->firstOrFail();
+                    $options = $allocator->returnableLots($document->warehouse, $product,
+                        \App\Enums\StockMovementType::PurchaseReturn, [
+                            'document_ulid' => $document->purchaseInvoice->ulid, 'line_ulid' => $sourceLine->ulid,
+                        ]);
+                    $available = array_column($options['returnable_lots'], 'quantity', 'lot_ulid');
+                    foreach ($payload['lot_inputs']['entries'] as $entry) {
+                        if (! isset($available[$entry['lot_ulid']]) || bccomp($entry['quantity'], $available[$entry['lot_ulid']], 6) > 0) {
+                            throw new ApiException('LOT_RETURN_EXCEEDS_SOURCE', 'Selected lot is outside the original verified return budget.', 422);
+                        }
+                    }
+                }
+            }
+
+            if ($line) {
                 $line->fill($payload);
                 $line->save();
                 $event = 'PURCHASE_RETURN_LINE_UPDATED';
@@ -209,7 +243,9 @@ class UpsertPurchaseReturnLineAction
             ]);
         }
 
-        if ($product->track_batch || $product->track_expiry) {
+        if (($product->track_batch || $product->track_expiry)
+            && ! app(\App\Actions\Inventory\ProductLotAllocator::class)->active(
+                $this->tenantContext->tenantId(), (int) $document->warehouse_id, $product->id)) {
             throw ValidationException::withMessages([
                 'product_ulid' => 'Batch or expiry tracked products must be returned against a posted purchase invoice.',
             ]);

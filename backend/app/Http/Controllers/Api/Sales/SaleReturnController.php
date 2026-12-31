@@ -236,6 +236,7 @@ class SaleReturnController extends Controller
         $this->authorize('update', $document);
 
         $data = $request->validate([
+            ...\App\Http\Requests\Inventory\ReturnLotInputRules::rules(),
             'sale_item_ulid' => ['nullable', 'string', 'size:26'],
             'product_ulid' => ['nullable', 'string', 'size:26'],
             'quantity' => [
@@ -281,6 +282,7 @@ class SaleReturnController extends Controller
         $line->loadMissing(['saleItem', 'product']);
 
         $data = $request->validate([
+            ...\App\Http\Requests\Inventory\ReturnLotInputRules::rules(),
             'sale_item_ulid' => ['sometimes', 'nullable', 'string', 'size:26'],
             'product_ulid' => ['sometimes', 'nullable', 'string', 'size:26'],
             'quantity' => [
@@ -322,6 +324,10 @@ class SaleReturnController extends Controller
             'reason' => array_key_exists('reason', $data) ? $data['reason'] : $line->reason,
             'notes' => array_key_exists('notes', $data) ? $data['notes'] : $line->notes,
         ];
+
+        if (array_key_exists('lot_inputs', $data)) {
+            $payload['lot_inputs'] = $data['lot_inputs'];
+        }
 
         return new SaleReturnLineResource($upsert->execute($document, $payload, $line));
     }
@@ -428,6 +434,10 @@ class SaleReturnController extends Controller
 
             $rows[] = [
                 'sale_item_ulid' => $item->ulid,
+                ...($item->product ? app(\App\Actions\Inventory\ProductLotAllocator::class)->returnableLots(
+                    $tenantContext->warehouse(), $item->product, \App\Enums\StockMovementType::SaleReturn,
+                    ['document_ulid' => $sale->ulid, 'line_ulid' => $item->ulid],
+                ) : ['lot_tracking_active' => false, 'returnable_lots' => []]),
                 'line_kind' => $item->line_kind->value,
                 'product' => [
                     'ulid' => $item->product?->ulid,

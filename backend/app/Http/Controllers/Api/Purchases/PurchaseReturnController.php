@@ -222,6 +222,7 @@ class PurchaseReturnController extends Controller
         $this->authorize('update', $document);
 
         $data = $request->validate([
+            ...\App\Http\Requests\Inventory\ReturnLotInputRules::rules(),
             'purchase_line_ulid' => ['nullable', 'string', 'size:26'],
             'product_ulid' => ['nullable', 'string', 'size:26'],
             'quantity' => ['required', 'regex:/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/'],
@@ -252,6 +253,7 @@ class PurchaseReturnController extends Controller
         $line->loadMissing(['purchaseInvoiceLine', 'product']);
 
         $data = $request->validate([
+            ...\App\Http\Requests\Inventory\ReturnLotInputRules::rules(),
             'purchase_line_ulid' => ['sometimes', 'nullable', 'string', 'size:26'],
             'product_ulid' => ['sometimes', 'nullable', 'string', 'size:26'],
             'quantity' => ['sometimes', 'required', 'regex:/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/'],
@@ -286,6 +288,10 @@ class PurchaseReturnController extends Controller
             'reason' => array_key_exists('reason', $data) ? $data['reason'] : $line->reason,
             'notes' => array_key_exists('notes', $data) ? $data['notes'] : $line->notes,
         ];
+
+        if (array_key_exists('lot_inputs', $data)) {
+            $payload['lot_inputs'] = $data['lot_inputs'];
+        }
 
         return new PurchaseReturnLineResource($upsert->execute($document, $payload, $line));
     }

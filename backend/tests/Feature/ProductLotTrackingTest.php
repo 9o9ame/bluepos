@@ -154,6 +154,156 @@ class ProductLotTrackingTest extends TestCase
         $this->getJson($route)->assertOk()->assertJsonPath('quantity','8.000000');
     }
 
+    public function test_partial_multi_lot_and_verified_general_returns_with_source_caps_and_draft_revalidation(): void
+    {
+        $this->signInOwner('lot-return-splits')->assertOk();
+        $this->purchaseClearing();
+        config(['inventory.lot_activation_enabled' => true]);
+        $product = $this->product();
+        $route = '/api/inventory/products/'.$product->ulid.'/lots';
+        $this->postJson($route.'/activate', [
+            'expected_last_movement_ulid'=>null, 'physical_count_verified'=>true,
+            'reason'=>'Verified zero baseline', 'lots'=>[],
+        ], $this->idem('split-activate'))->assertOk();
+        $supplier = $this->postJson('/api/suppliers', ['code'=>'SPLIT-SUP','name'=>'Split Supplier'])->assertCreated()->json('ulid');
+        $this->purchase($product,$supplier,'EARLY',now()->addDays(10)->toDateString(),'3');
+        $this->purchase($product,$supplier,'LATE',now()->addDays(20)->toDateString(),'5');
+        $this->purchase($product,$supplier,'UNSOLD',now()->addDays(30)->toDateString(),'2');
+        $lots = collect($this->getJson($route)->assertOk()->json('lots'))->keyBy('batch_number');
+        $sale = $this->sale($product,'6','split-sale');
+        $source = $this->getJson('/api/sales/'.$sale.'/returnable-lines')->assertOk()
+            ->assertJsonPath('data.0.lot_tracking_active',true)->assertJsonCount(2,'data.0.returnable_lots');
+        $this->assertNoInternalIds($source->json());
+        $item = $source->json('data.0.sale_item_ulid');
+        $return = $this->postJson('/api/sales-returns',['sale_ulid'=>$sale],$this->idem('split-return'))->assertCreated()->json('ulid');
+        $line = $this->postJson('/api/sales-returns/'.$return.'/lines',[
+            'sale_item_ulid'=>$item,'quantity'=>'1',
+        ])->assertCreated()->json('ulid');
+        $this->postJson('/api/sales-returns/'.$return.'/post')
+            ->assertStatus(422)->assertJsonPath('error.key','LOT_RETURN_SELECTION_REQUIRED');
+        $this->getJson($route)->assertOk()->assertJsonPath('quantity','4.000000');
+        $this->patchJson('/api/sales-returns/'.$return.'/lines/'.$line,[
+            'lot_inputs'=>['verified'=>true,'entries'=>[['lot_ulid'=>$lots['UNSOLD']['ulid'],'quantity'=>'1']]],
+        ])->assertStatus(422)->assertJsonPath('error.key','LOT_RETURN_EXCEEDS_SOURCE');
+        $this->patchJson('/api/sales-returns/'.$return.'/lines/'.$line,[
+            'lot_inputs'=>['verified'=>true,'entries'=>[['lot_ulid'=>$lots['LATE']['ulid'],'quantity'=>'1']]],
+        ])->assertOk()->assertJsonPath('lot_inputs.entries.0.lot_ulid',$lots['LATE']['ulid']);
+        $this->getJson('/api/sales-returns/'.$return)->assertOk()->assertJsonPath('lines.0.lot_inputs.verified',true);
+        // Physical choice must be cleared by a quantity change without replacement inputs.
+        $this->patchJson('/api/sales-returns/'.$return.'/lines/'.$line,['quantity'=>'2'])
+            ->assertOk()->assertJsonPath('lot_inputs',null);
+        $this->patchJson('/api/sales-returns/'.$return.'/lines/'.$line,[
+            'lot_inputs'=>['verified'=>true,'entries'=>[
+                ['lot_ulid'=>$lots['EARLY']['ulid'],'quantity'=>'1'],
+                ['lot_ulid'=>$lots['LATE']['ulid'],'quantity'=>'1'],
+            ]],
+        ])->assertOk();
+        $this->postJson('/api/sales-returns/'.$return.'/post')->assertOk();
+        $this->postJson('/api/sales-returns/'.$return.'/post')->assertOk();
+        $movement = StockMovement::query()->where('reference_ulid',$return)->sole();
+        $original = StockMovement::query()->where('reference_ulid',$sale)->sole();
+        $this->assertCount(2,$movement->lot_allocations['entries']);
+        $this->assertSame($original->ulid,$movement->lot_allocations['entries'][0]['source_movement_ulid']);
+        $this->assertSame($original->ulid,$movement->lot_allocations['entries'][1]['source_movement_ulid']);
+        $remaining = $this->getJson('/api/sales/'.$sale.'/returnable-lines')->assertOk()->json('data.0.returnable_lots');
+        $this->assertSame('2.000000',collect($remaining)->firstWhere('batch_number','EARLY')['quantity']);
+        $this->assertSame('2.000000',collect($remaining)->firstWhere('batch_number','LATE')['quantity']);
+
+        $second = $this->postJson('/api/sales-returns',['sale_ulid'=>$sale],$this->idem('return-cap'))->assertCreated()->json('ulid');
+        $this->postJson('/api/sales-returns/'.$second.'/lines',[
+            'sale_item_ulid'=>$item,'quantity'=>'3',
+            'lot_inputs'=>['verified'=>true,'entries'=>[['lot_ulid'=>$lots['LATE']['ulid'],'quantity'=>'3']]],
+        ])->assertStatus(422)->assertJsonPath('error.key','LOT_RETURN_EXCEEDS_SOURCE');
+        $this->assertSame(0,StockMovement::query()->where('reference_ulid',$second)->count());
+        // Drafts are not reservations. A competing valid return may use the
+        // same source before this draft posts; the original per-lot cap is rechecked.
+        $third = $this->postJson('/api/sales-returns',['sale_ulid'=>$sale],$this->idem('return-competing'))->assertCreated()->json('ulid');
+        foreach ([$second,$third] as $candidate) {
+            $this->postJson('/api/sales-returns/'.$candidate.'/lines',[
+                'sale_item_ulid'=>$item,'quantity'=>'2',
+                'lot_inputs'=>['verified'=>true,'entries'=>[['lot_ulid'=>$lots['LATE']['ulid'],'quantity'=>'2']]],
+            ])->assertCreated();
+        }
+        $this->postJson('/api/sales-returns/'.$third.'/post')->assertOk();
+        $this->postJson('/api/sales-returns/'.$second.'/post')->assertStatus(422)
+            ->assertJsonPath('error.key','LOT_RETURN_EXCEEDS_SOURCE');
+        $this->assertSame(0,StockMovement::query()->where('reference_ulid',$second)->count());
+
+        // Direct general customer return requires verified physical batch
+        // evidence and current warehouse cost, not a fictional sale source.
+        $context = app(TenantContext::class);
+        $type = AccountType::query()->forTenant($context->tenantId())->firstOrFail();
+        $account = Account::query()->create(['tenant_id'=>$context->tenantId(),'code'=>'LOT-RET-CASH',
+            'name'=>'Lot return settlement','account_type_id'=>$type->id,'is_active'=>true,'created_by'=>$context->userId()]);
+        $general = $this->postJson('/api/sales-returns',['account_ulid'=>$account->ulid],$this->idem('general-lot-sale'))->assertCreated()->json('ulid');
+        $generalLine = $this->postJson('/api/sales-returns/'.$general.'/lines',[
+            'product_ulid'=>$product->ulid,'quantity'=>'2','unit_price'=>'10',
+        ])->assertCreated()->json('ulid');
+        $this->postJson('/api/sales-returns/'.$general.'/post')->assertStatus(422)->assertJsonPath('error.key','LOT_RETURN_SELECTION_REQUIRED');
+        $this->patchJson('/api/sales-returns/'.$general.'/lines/'.$generalLine,[
+            'lot_inputs'=>['verified'=>true,'entries'=>[
+                ['batch_number'=>'CUSTOMER-PHYSICAL','expiry_date'=>now()->subDay()->toDateString(),'quantity'=>'2'],
+            ]],
+        ])->assertOk();
+        $this->postJson('/api/sales-returns/'.$general.'/post')->assertOk();
+        $received = StockMovement::query()->where('reference_ulid',$general)->sole();
+        $this->assertArrayNotHasKey('source_movement_ulid',$received->lot_allocations['entries'][0]);
+        $this->assertTrue($received->lot_allocations['entries'][0]['physical_verified']);
+        $physical = ProductBatch::query()->where('batch_number','CUSTOMER-PHYSICAL')->sole();
+        $this->assertSame('2.000000',(string) $physical->quantity);
+        $this->assertSame('10.0000',(string) $received->unit_cost);
+
+        // Direct supplier return chooses actual existing stock, even expired;
+        // it does not allocate FIFO/FEFO or invent a receipt reference.
+        $generalPurchase = $this->postJson('/api/purchase-returns',[
+            'supplier_ulid'=>$supplier,'warehouse_ulid'=>$context->warehouse()->ulid,
+        ])->assertCreated()->json('ulid');
+        $purchaseLine = $this->postJson('/api/purchase-returns/'.$generalPurchase.'/lines',[
+            'product_ulid'=>$product->ulid,'quantity'=>'1','unit_cost'=>'10',
+        ])->assertCreated()->json('ulid');
+        $this->postJson('/api/purchase-returns/'.$generalPurchase.'/post')->assertStatus(422)
+            ->assertJsonPath('error.key','LOT_RETURN_SELECTION_REQUIRED');
+        $this->patchJson('/api/purchase-returns/'.$generalPurchase.'/lines/'.$purchaseLine,[
+            'lot_inputs'=>['verified'=>true,'entries'=>[['lot_ulid'=>$physical->ulid,'quantity'=>'1']]],
+        ])->assertOk();
+        $this->postJson('/api/purchase-returns/'.$generalPurchase.'/post')->assertOk();
+        $out = StockMovement::query()->where('reference_ulid',$generalPurchase)->sole();
+        $this->assertArrayNotHasKey('source_movement_ulid',$out->lot_allocations['entries'][0]);
+        $this->assertTrue($out->lot_allocations['entries'][0]['general_return']);
+        $this->assertSame('1.000000',(string) $physical->fresh()->quantity);
+        $this->getJson($route)->assertOk()->assertJsonPath('quantity','9.000000');
+    }
+
+    public function test_original_documents_amended_after_return_draft_cannot_be_posted(): void
+    {
+        $this->signInOwner('lot-return-revision')->assertOk();
+        $this->purchaseClearing();
+        $product = $this->product(); // unactivated, legacy amendments remain supported
+        $supplier = $this->postJson('/api/suppliers',['code'=>'REV-SUP','name'=>'Revision Supplier'])->assertCreated()->json('ulid');
+        $expiry = now()->addDays(30)->toDateString();
+        [$purchase,$line] = $this->purchase($product,$supplier,'REV',$expiry,'10');
+        $purchaseReturn = $this->postJson('/api/purchase-returns',['purchase_ulid'=>$purchase,
+            'warehouse_ulid'=>app(TenantContext::class)->warehouse()->ulid])->assertCreated()->json('ulid');
+        $this->postJson('/api/purchase-returns/'.$purchaseReturn.'/lines',['purchase_line_ulid'=>$line,'quantity'=>'1'])->assertCreated();
+        $this->patchJson('/api/purchases/'.$purchase.'/amend',[
+            'lines'=>[['product_ulid'=>$product->ulid,'unit_ulid'=>$product->baseUnit->ulid,'quantity'=>'11',
+                'unit_cost'=>'10','batch_number'=>'REV','expiry_date'=>$expiry]],'revision_reason'=>'Correct purchase',
+        ],$this->idem('purchase-revision'))->assertOk();
+        $this->postJson('/api/purchase-returns/'.$purchaseReturn.'/post')->assertStatus(409)
+            ->assertJsonPath('error.key','PURCHASE_RETURN_SOURCE_AMENDED');
+        $sale = $this->sale($product,'3','revision-sale');
+        $item = $this->getJson('/api/sales/'.$sale.'/returnable-lines')->assertOk()->json('data.0.sale_item_ulid');
+        $saleReturn = $this->postJson('/api/sales-returns',['sale_ulid'=>$sale],$this->idem('revision-return'))->assertCreated()->json('ulid');
+        $this->postJson('/api/sales-returns/'.$saleReturn.'/lines',['sale_item_ulid'=>$item,'quantity'=>'1'])->assertCreated();
+        $this->patchJson('/api/sales/'.$sale.'/amend',[
+            'items'=>[['product_ulid'=>$product->ulid,'unit_ulid'=>$product->baseUnit->ulid,'quantity'=>'4']],
+            'revision_reason'=>'Correct sale',
+        ],$this->idem('sale-revision'))->assertOk();
+        $this->postJson('/api/sales-returns/'.$saleReturn.'/post')->assertStatus(409)
+            ->assertJsonPath('error.key','SALE_RETURN_SOURCE_AMENDED');
+        $this->assertSame(0,StockMovement::query()->whereIn('reference_ulid',[$purchaseReturn,$saleReturn])->count());
+    }
+
     private function product(): Product
     {
         $unit = collect($this->getJson('/api/units')->assertOk()->json())->firstWhere('code','PCS')['ulid'];

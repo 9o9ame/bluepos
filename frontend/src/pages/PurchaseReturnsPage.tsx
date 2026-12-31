@@ -1,3 +1,5 @@
+import { fetchProductLots, scaled, displayQuantity, type ReturnLotInput } from '../api/productLots'
+import { ReturnLotEditor, type ReturnLotEditorState } from '../features/sales/ReturnLotEditor'
 import { UiDateRangePicker } from '../components/ui/UiDateRangePicker'
 import { UiDatePicker } from '../components/ui/UiDatePicker'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
@@ -43,6 +45,9 @@ import './PurchaseReturnsPage.css'
 type ViewMode = 'entry' | 'search' | 'product'
 
 type GeneralReturnRow = {
+  track_batch?: boolean
+  track_expiry?: boolean
+  lot_inputs?: ReturnLotInput | null
   key: string
   line_ulid?: string
   purchase_line_ulid?: string
@@ -144,6 +149,7 @@ export function PurchaseReturnsPage({
   const [purchaseUlid, setPurchaseUlid] = useState('')
   const [purchaseLabel, setPurchaseLabel] = useState('')
   const [supplierUlid, setSupplierUlid] = useState('')
+  const [lotEditor,setLotEditor]=useState<ReturnLotEditorState|null>(null)
   const [warehouseUlid, setWarehouseUlid] = useState(session?.warehouse.ulid ?? '')
   const [returnDate, setReturnDate] = useState(today())
   const [supplierReference, setSupplierReference] = useState('')
@@ -407,6 +413,7 @@ export function PurchaseReturnsPage({
         product_ulid: line.product.ulid,
         product_number: line.product.product_number,
         product_name: line.product.name,
+        track_batch:line.product.track_batch,track_expiry:line.product.track_expiry,lot_inputs:line.lot_inputs,
         unit_code: line.unit?.code ?? '—',
         quantity: formatDecimal(line.quantity),
         unit_cost: formatDecimal(line.unit_cost),
@@ -458,17 +465,22 @@ export function PurchaseReturnsPage({
       setSupplierUlid(nextSupplierUlid)
     }
     setGeneralRows((current) =>
-      current.map(({ purchase_line_ulid: _purchaseLineUlid, ...row }) => row),
+      current.map(({ purchase_line_ulid: _purchaseLineUlid, ...row }) => ({...row,lot_inputs:null})),
     )
   }
 
-  function addGeneralProduct(product: Product) {
-    if (product.track_batch || product.track_expiry) {
-      setError('Batch/expiry tracked products must be returned by selecting their posted Purchase #.')
-      setGeneralProductPickerOpen(false)
-      return
+  async function addGeneralProduct(product: Product) {
+    const sourceLine = invoiceMode ? returnable.find(row=>row.product.ulid===product.ulid) : undefined
+    if ((product.track_batch || product.track_expiry) && !sourceLine) {
+      try {
+        const position=await fetchProductLots(product.ulid)
+        if(!position.active || position.warehouse_ulid!==warehouseUlid) throw new Error('Lot tracking is not active in the selected warehouse.')
+      } catch {
+        setError('For a batch/expiry product, select its posted Purchase # or an activated lot in the current warehouse.')
+        setGeneralProductPickerOpen(false)
+        return
+      }
     }
-
     const existing = generalRows.find(
       (row) =>
         row.product_ulid === product.ulid &&
@@ -481,7 +493,7 @@ export function PurchaseReturnsPage({
           row.key === existing.key
             ? {
                 ...row,
-                quantity: formatDecimal((Number.parseFloat(row.quantity) || 0) + 1),
+                quantity: formatDecimal((Number.parseFloat(row.quantity) || 0) + 1),lot_inputs:null,
               }
             : row,
         ),
@@ -495,10 +507,6 @@ export function PurchaseReturnsPage({
       return
     }
 
-    const sourceLine = invoiceMode
-      ? returnable.find((row) => row.product.ulid === product.ulid)
-      : undefined
-
     if (invoiceMode && !sourceLine) {
       detachPurchaseSource()
     }
@@ -510,6 +518,7 @@ export function PurchaseReturnsPage({
       product_ulid: product.ulid,
       product_number: product.product_number,
       product_name: product.name,
+      track_batch:product.track_batch,track_expiry:product.track_expiry,lot_inputs:null,
       unit_code: sourceLine?.unit?.code ?? product.base_unit?.code ?? '—',
       quantity: '1.0',
       unit_cost: formatDecimal(sourceLine?.unit_cost ?? defaultProductCost(product)),
@@ -812,6 +821,7 @@ export function PurchaseReturnsPage({
           const payload = {
             product_ulid: row.product_ulid,
             quantity: qty(row.quantity),
+            lot_inputs:row.lot_inputs??null,
             unit_cost: money4(row.unit_cost),
             discount_amount: money4(row.discount_amount),
             tax_amount: money4(row.tax_amount),
@@ -1034,7 +1044,7 @@ export function PurchaseReturnsPage({
                     triggerClassName="purchase-return-canonical-trigger"
                     searchPlaceholder="Search warehouse"
                     options={warehouseOptions}
-                    onChange={setWarehouseUlid}
+                    onChange={value=>{if(value!==warehouseUlid)setGeneralRows(previous=>previous.map(row=>({...row,lot_inputs:null})));setWarehouseUlid(value)}}
                   />
                 </div>
 
@@ -1206,6 +1216,7 @@ export function PurchaseReturnsPage({
                                 <span className="purchase-return-unit-hint"> · {row.unit_code}</span>
                               </button>
                             )}
+                            {!readOnly&&!purchaseUlid&&(row.track_batch||row.track_expiry||row.lot_inputs)&&<UiButton label={row.lot_inputs?'Edit lots':'Verify lots'} disabled={Number(row.quantity)<=0} onClick={()=>setLotEditor({key:row.key,productUlid:row.product_ulid,productName:row.product_name,required:displayQuantity(scaled(row.quantity)),mode:'existing',warehouseUlid,value:row.lot_inputs})}/>}
                           </td>
                           <td className="num is-edit">
                             {readOnly ? row.quantity : (
@@ -1219,7 +1230,7 @@ export function PurchaseReturnsPage({
                                   const value = event.target.value
                                   if (value !== '' && !/^\d+(?:\.\d{0,6})?$/.test(value)) return
                                   setGeneralRows((current) => current.map((item) =>
-                                    item.key === row.key ? { ...item, quantity: value } : item,
+                                    item.key === row.key ? { ...item, quantity: value,lot_inputs:null } : item,
                                   ))
                                 }}
                                 onBlur={() => setGeneralRows((current) => current.map((item) =>
@@ -1703,6 +1714,7 @@ export function PurchaseReturnsPage({
           </div>
         </div>
       ) : null}
+      {lotEditor&&<ReturnLotEditor key={lotEditor.key} productUlid={lotEditor.productUlid} productName={lotEditor.productName} required={lotEditor.required} mode={lotEditor.mode} sourceLots={lotEditor.sourceLots} value={lotEditor.value} warehouseUlid={lotEditor.warehouseUlid} onClose={()=>setLotEditor(null)} onApply={input=>{setGeneralRows(previous=>previous.map(row=>row.key===lotEditor.key?{...row,lot_inputs:input}:row));setLotEditor(null)}}/>}
     </section>
   )
 }

@@ -49,6 +49,11 @@ class UpdatePurchaseReturnAction
                         'warehouse_ulid' => 'Switch to the selected branch and warehouse before editing this purchase return.',
                     ]);
                 }
+                if ((int) $document->warehouse_id !== (int) $warehouse->id) {
+                    // Physical lot choices belong to the original warehouse.
+                    // Keep the draft, but require the user to verify them again.
+                    $document->lines()->whereNotNull('lot_inputs')->update(['lot_inputs' => null]);
+                }
                 $document->warehouse_id = $warehouse->id;
                 $document->branch_id = $warehouse->branch_id;
             }

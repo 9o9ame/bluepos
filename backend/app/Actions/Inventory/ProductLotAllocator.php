@@ -99,7 +99,7 @@ final class ProductLotAllocator
     public function allocate(StockBalance $balance, Warehouse $warehouse, Product $product, StockMovementType $type, string $quantity, array $data): ?array
     {
         if (! $balance->lot_activation_movement_id) {
-            if (! empty($data['lot_selection'])) {
+            if (! empty($data['lot_selection']) || ! empty($data['lot_inputs'])) {
                 throw new ApiException('LOT_NOT_ACTIVE', 'Lot tracking is not active for this product and warehouse.', 422);
             }
             return null;
@@ -113,7 +113,9 @@ final class ProductLotAllocator
             }
             $entries = $this->sale($warehouse, $product, bcsub('0', $quantity, 6), $data);
         } elseif (in_array($type, [StockMovementType::SaleReturn, StockMovementType::PurchaseReturn], true)) {
-            $entries = $this->linkedReturn($warehouse, $product, $type, $quantity, $data);
+            $entries = ($data['lot_general'] ?? false)
+                ? $this->generalReturn($warehouse, $product, $type, $quantity, $data)
+                : $this->linkedReturn($warehouse, $product, $type, $quantity, $data);
         } else {
             throw new ApiException('LOT_OPERATION_UNSUPPORTED', 'This posting operation requires lot-specific evidence and cannot yet post activated stock.', 422);
         }
@@ -183,24 +185,77 @@ final class ProductLotAllocator
         return $entries;
     }
 
-    private function linkedReturn(Warehouse $warehouse, Product $product, StockMovementType $type, string $quantity, array $data): array
+    /**
+     * Canonical physically verified draft inputs. No lot quantity is reserved
+     * in a draft. Repeat scope, evidence and availability checks on posting.
+     */
+    public function normalizeReturnInputs(Warehouse $warehouse, Product $product, ?array $input, string $required, bool $receipt): ?array
     {
-        $source = $data['lot_source'] ?? null;
+        if ($input === null) {
+            return null;
+        }
+        if (! $this->active((int) $warehouse->tenant_id, $warehouse->id, $product->id)) {
+            throw new ApiException('LOT_NOT_ACTIVE', 'Lot tracking is not active for this product and warehouse.', 422);
+        }
+        if (! in_array($input['verified'] ?? false, [true, 1, '1', 'yes', 'on', 'true'], true)
+            || ! is_array($input['entries'] ?? null) || count($input['entries']) < 1 || count($input['entries']) > 100
+            || (($input['warehouse_ulid'] ?? $warehouse->ulid) !== $warehouse->ulid)
+            || (($input['product_ulid'] ?? $product->ulid) !== $product->ulid)) {
+            throw ValidationException::withMessages(['lot_inputs' => 'Verify actual physical lot quantities for this product and warehouse.']);
+        }
+        $total = '0.000000';
+        $entries = [];
+        $seen = [];
+        foreach ($input['entries'] as $row) {
+            $qty = $this->positiveQuantity($row['quantity'] ?? null);
+            if ($receipt) {
+                if (! empty($row['lot_ulid'])) {
+                    throw ValidationException::withMessages(['lot_inputs' => 'Enter the verified physical batch and expiry, not a source lot identifier.']);
+                }
+                $identity = $this->identity($product, $row);
+                $key = json_encode($identity, JSON_THROW_ON_ERROR);
+                $entry = [...$identity, 'quantity' => $qty];
+            } else {
+                $ulid = $row['lot_ulid'] ?? null;
+                if (! is_string($ulid) || strlen($ulid) !== 26
+                    || ! empty($row['batch_number']) || ! empty($row['expiry_date'])
+                    || ! $this->batches((int) $warehouse->tenant_id, $warehouse->id, $product->id)->where('ulid', $ulid)->exists()) {
+                    throw new ApiException('LOT_NOT_AVAILABLE', 'Selected lot is invalid for this product and warehouse.', 422);
+                }
+                $key = $ulid;
+                $entry = ['lot_ulid' => $ulid, 'quantity' => $qty];
+            }
+            if (isset($seen[$key])) {
+                throw ValidationException::withMessages(['lot_inputs' => 'Select each verified lot only once.']);
+            }
+            $seen[$key] = true;
+            $entries[] = $entry;
+            $total = bcadd($total, $qty, 6);
+        }
+        if (bccomp($total, $required, 6) !== 0) {
+            throw new ApiException('LOT_QUANTITY_MISMATCH', 'Verified lot quantities must exactly equal the return base quantity.', 422);
+        }
+
+        return ['verified' => true, 'warehouse_ulid' => $warehouse->ulid, 'product_ulid' => $product->ulid, 'entries' => $entries];
+    }
+
+    /** Original allocation less all immutable posted returns against that exact source. */
+    private function sourceState(Warehouse $warehouse, Product $product, StockMovementType $type, array $source): ?array
+    {
         $sourceType = $type === StockMovementType::SaleReturn ? 'sale' : 'purchase_invoice';
-        if (! $source || ! isset($source['document_ulid'], $source['line_ulid'])) {
-            throw new ApiException('LOT_SOURCE_REQUIRED', 'A verified original lot allocation is required for this return.', 422);
+        if (! isset($source['document_ulid'], $source['line_ulid'])) {
+            return null;
         }
         $matching = StockMovement::query()->forTenant((int) $warehouse->tenant_id)
             ->where('warehouse_id', $warehouse->id)->where('product_id', $product->id)
+            ->where('movement_type', $type === StockMovementType::SaleReturn ? StockMovementType::Sale->value : StockMovementType::Purchase->value)
             ->where('reference_type', $sourceType)->where('reference_ulid', $source['document_ulid'])
             ->where('reference_line_ulid', $source['line_ulid'])->get();
         $original = $matching->count() === 1 ? $matching->first() : null;
         $sourceEntries = $original?->lot_allocations['entries'] ?? [];
         if (! $sourceEntries) {
-            throw new ApiException('LOT_SOURCE_REQUIRED', 'Original transaction has no verified lot allocation.', 422);
+            return null;
         }
-        // Calculate remaining returnable quantities from immutable return movements,
-        // avoiding any mutable "returned" counter or source overwrite.
         $already = [];
         $returns = StockMovement::query()->forTenant((int) $warehouse->tenant_id)
             ->where('warehouse_id', $warehouse->id)->where('product_id', $product->id)
@@ -217,27 +272,80 @@ final class ProductLotAllocator
         }
         $remaining = [];
         $total = '0.000000';
+        $sourceTotal = '0.000000';
+        $seen = [];
         foreach ($sourceEntries as $row) {
             $amount = $type === StockMovementType::SaleReturn ? bcsub('0', $row['quantity'], 6) : $row['quantity'];
-            $amount = bcsub($amount, $already[$row['lot_ulid']] ?? '0', 6);
-            if (bccomp($amount, '0', 6) > 0) {
-                $remaining[$row['lot_ulid']] = $amount;
-                $total = bcadd($total, $amount, 6);
+            $sourceTotal = bcadd($sourceTotal, $row['quantity'], 6);
+            $ulid = $row['lot_ulid'];
+            $returned = $already[$ulid] ?? '0';
+            if (isset($seen[$ulid]) || bccomp($amount, '0', 6) <= 0 || bccomp($returned, '0', 6) < 0
+                || bccomp($returned, $amount, 6) > 0) {
+                throw new ApiException('LOT_RECONCILIATION_REQUIRED', 'Original lot return evidence does not reconcile.', 409);
+            }
+            $seen[$ulid] = true;
+            $available = bcsub($amount, $returned, 6);
+            if (bccomp($available, '0', 6) > 0) {
+                $remaining[$ulid] = ['lot_ulid' => $ulid, 'batch_number' => $row['batch_number'],
+                    'expiry_date' => $row['expiry_date'], 'quantity' => $available];
+                $total = bcadd($total, $available, 6);
             }
         }
+        if (bccomp($sourceTotal, (string) $original->quantity, 6) !== 0 || array_diff_key($already, $seen)) {
+            throw new ApiException('LOT_RECONCILIATION_REQUIRED', 'Original lot allocation does not reconcile.', 409);
+        }
+
+        return ['original' => $original, 'remaining' => $remaining, 'total' => $total];
+    }
+
+    /** Read-only options, no reservation; a return can restore even expired lots. */
+    public function returnableLots(Warehouse $warehouse, Product $product, StockMovementType $type, array $source): array
+    {
+        if (! $this->active((int) $warehouse->tenant_id, $warehouse->id, $product->id)) {
+            return ['lot_tracking_active' => false, 'returnable_lots' => []];
+        }
+        $state = $this->sourceState($warehouse, $product, $type, $source);
+        return ['lot_tracking_active' => true, 'returnable_lots' => array_values($state['remaining'] ?? []),
+            'lot_source_verified' => $state !== null];
+    }
+
+    private function linkedReturn(Warehouse $warehouse, Product $product, StockMovementType $type, string $quantity, array $data): array
+    {
+        $state = $this->sourceState($warehouse, $product, $type, $data['lot_source'] ?? []);
+        if ($state === null) {
+            throw new ApiException('LOT_SOURCE_REQUIRED', 'Original transaction has no verified lot allocation.', 422);
+        }
+        $remaining = $state['remaining'];
+        $total = $state['total'];
         $required = $type === StockMovementType::SaleReturn ? $quantity : bcsub('0', $quantity, 6);
         if (bccomp($required, $total, 6) > 0) {
             throw new ApiException('LOT_RETURN_EXCEEDS_SOURCE', 'Return quantity exceeds the original lot allocation.', 422);
         }
-        if (count($remaining) > 1 && bccomp($required, $total, 6) !== 0) {
-            throw new ApiException('LOT_RETURN_SELECTION_REQUIRED', 'A partial return across multiple original lots requires physical lot selection; it cannot yet be posted.', 422);
+        $inputs = $this->normalizeReturnInputs($warehouse, $product, $data['lot_inputs'] ?? null, $required, false);
+        if ($inputs !== null) {
+            $selected = $inputs['entries'];
+        } else {
+            if (count($remaining) > 1 && bccomp($required, $total, 6) !== 0) {
+                throw new ApiException('LOT_RETURN_SELECTION_REQUIRED', 'Select the physically returned quantities from the original lots.', 422);
+            }
+            $left = $required;
+            $selected = [];
+            foreach ($remaining as $row) {
+                if (bccomp($left, '0', 6) === 0) {
+                    break;
+                }
+                $take = bccomp($left, $row['quantity'], 6) < 0 ? $left : $row['quantity'];
+                $selected[] = ['lot_ulid' => $row['lot_ulid'], 'quantity' => $take];
+                $left = bcsub($left, $take, 6);
+            }
         }
         $entries = [];
-        foreach ($remaining as $ulid => $available) {
-            if (bccomp($required, '0', 6) === 0) {
-                break;
+        foreach ($selected as $row) {
+            $ulid = $row['lot_ulid'];
+            $take = $row['quantity'];
+            if (! isset($remaining[$ulid]) || bccomp($take, $remaining[$ulid]['quantity'], 6) > 0) {
+                throw new ApiException('LOT_RETURN_EXCEEDS_SOURCE', 'Selected lot was not part of the original transaction or its returnable quantity is exhausted.', 422);
             }
-            $take = bccomp($required, $available, 6) < 0 ? $required : $available;
             $batch = $this->batches((int) $warehouse->tenant_id, $warehouse->id, $product->id)
                 ->where('ulid', $ulid)->lockForUpdate()->firstOrFail();
             if ($type === StockMovementType::PurchaseReturn) {
@@ -247,8 +355,34 @@ final class ProductLotAllocator
                 }
             }
             $entries[] = [...$this->change($batch, $type === StockMovementType::SaleReturn ? $take : bcsub('0', $take, 6)),
-                'source_movement_ulid' => $original->ulid];
-            $required = bcsub($required, $take, 6);
+                'source_movement_ulid' => $state['original']->ulid];
+        }
+
+        return $entries;
+    }
+
+    private function generalReturn(Warehouse $warehouse, Product $product, StockMovementType $type, string $quantity, array $data): array
+    {
+        $receipt = $type === StockMovementType::SaleReturn;
+        $required = $receipt ? $quantity : bcsub('0', $quantity, 6);
+        $input = $this->normalizeReturnInputs($warehouse, $product, $data['lot_inputs'] ?? null, $required, $receipt);
+        if ($input === null) {
+            throw new ApiException('LOT_RETURN_SELECTION_REQUIRED', 'Physically verify and select the actual return lots before posting.', 422);
+        }
+        $entries = [];
+        foreach ($input['entries'] as $row) {
+            if ($receipt) {
+                // General customer return is a verified new receipt, NOT a
+                // fabricated original invoice allocation.
+                $entry = $this->receipt($warehouse, $product, $row, $row['quantity']);
+            } else {
+                // A general supplier return may include expired stock but
+                // must remove the actual selected existing lot, never FEFO.
+                $batch = $this->batches((int) $warehouse->tenant_id, $warehouse->id, $product->id)
+                    ->where('ulid', $row['lot_ulid'])->lockForUpdate()->firstOrFail();
+                $entry = $this->change($batch, bcsub('0', $row['quantity'], 6));
+            }
+            $entries[] = [...$entry, 'general_return' => true, 'physical_verified' => true];
         }
 
         return $entries;

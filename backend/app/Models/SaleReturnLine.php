@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'line_total',
     'reason',
     'notes',
+    'lot_inputs',
 ])]
 class SaleReturnLine extends Model
 {
@@ -36,6 +37,7 @@ class SaleReturnLine extends Model
     protected function casts(): array
     {
         return [
+            'lot_inputs' => 'array',
             'line_kind' => SaleLineKind::class,
             'quantity' => 'decimal:6',
             'conversion_factor' => 'decimal:8',

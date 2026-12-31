@@ -29,10 +29,16 @@ class SaleReturnLineResource extends JsonResource
             'line_total' => $this->line_total,
             'reason' => $this->reason,
             'notes' => $this->notes,
+            'lot_inputs' => $this->lot_inputs ? [
+                'verified' => (bool) $this->lot_inputs['verified'],
+                'entries' => $this->lot_inputs['entries'],
+            ] : null,
             'product' => $this->whenLoaded('product', fn () => [
                 'ulid' => $this->product->ulid,
                 'product_number' => $this->product->product_number,
                 'name' => $this->product->name,
+                'track_batch' => (bool) $this->product->track_batch,
+                'track_expiry' => (bool) $this->product->track_expiry,
                 'category' => $this->product->relationLoaded('category') && $this->product->category ? [
                     'ulid' => $this->product->category->ulid,
                     'name' => $this->product->category->name,

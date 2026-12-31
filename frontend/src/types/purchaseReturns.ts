@@ -1,3 +1,5 @@
+import type { ReturnLotInput } from '../api/productLots'
+
 export type PurchaseReturnStatus = 'draft' | 'posted'
 
 export type PurchaseReturnRef = {
@@ -22,6 +24,7 @@ export type PurchaseReturnUnitRef = {
 }
 
 export type PurchaseReturnLine = {
+  lot_inputs?: ReturnLotInput | null
   ulid: string
   original_purchase_line_ulid?: string | null
   quantity: string

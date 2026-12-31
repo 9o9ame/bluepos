@@ -1,3 +1,5 @@
+import type { ReturnLotInput, ReturnableLot } from '../api/productLots'
+
 export type SaleReturnRefund = {
   ulid: string
   method: 'cash' | 'card' | 'bank' | 'credit'
@@ -21,6 +23,8 @@ export type SaleReturnRef = {
 }
 
 export type SaleReturnProductRef = {
+  track_batch?: boolean
+  track_expiry?: boolean
   ulid: string
   product_number: string
   name: string
@@ -31,6 +35,7 @@ export type SaleReturnProductRef = {
 }
 
 export type SaleReturnLine = {
+  lot_inputs?: ReturnLotInput | null
   ulid: string
   original_sale_item_ulid: string | null
   line_kind: 'sale' | 'free_packaging' | 'free_scheme'
@@ -88,6 +93,9 @@ export type SaleReturn = {
 }
 
 export type ReturnableSaleLine = {
+  lot_tracking_active?: boolean
+  lot_source_verified?: boolean
+  returnable_lots?: ReturnableLot[]
   sale_item_ulid: string
   line_kind: 'sale' | 'free_packaging' | 'free_scheme'
   product: SaleReturnProductRef

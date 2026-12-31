@@ -1,3 +1,5 @@
+import { scaled, displayQuantity, type ReturnLotInput } from '../api/productLots'
+import { ReturnLotEditor, type ReturnLotEditorState } from '../features/sales/ReturnLotEditor'
 import { UiDateRangePicker } from '../components/ui/UiDateRangePicker'
 import { UiSkeleton } from '../components/ui/UiSkeleton'
 import { UiDatePicker } from '../components/ui/UiDatePicker'
@@ -43,6 +45,9 @@ import './SalesReturnsPage.css'
 type ViewMode = 'entry' | 'search' | 'product'
 
 type GeneralReturnRow = {
+  track_batch?: boolean
+  track_expiry?: boolean
+  lot_inputs?: ReturnLotInput | null
   key: string
   line_ulid?: string
   product_ulid: string
@@ -129,6 +134,8 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
   const [returnDate, setReturnDate] = useState(today())
   const [reason, setReason] = useState('')
   const [notes, setNotes] = useState('')
+  const [linkedLotInputs,setLinkedLotInputs]=useState<Record<string,ReturnLotInput>>({})
+  const [lotEditor,setLotEditor]=useState<ReturnLotEditorState|null>(null)
   const [lineQty, setLineQty] = useState<Record<string, string>>({})
   const [generalRows, setGeneralRows] = useState<GeneralReturnRow[]>([])
   const [generalProductSearch, setGeneralProductSearch] = useState('')
@@ -456,7 +463,7 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
     setReturnDate(today())
     setReason('')
     setNotes('')
-    setLineQty({})
+    setLinkedLotInputs({}); setLineQty({})
     setGeneralRows([])
     setGeneralProductSearch('')
     setGeneralProductPickerOpen(false)
@@ -496,10 +503,12 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
     setSalesmanFilterUlid(row.salesman?.ulid ?? '')
     setRefundAmount(row.balance_due)
     const nextQty: Record<string, string> = {}
+    const nextLots: Record<string,ReturnLotInput> = {}
     const nextGeneral: GeneralReturnRow[] = []
     for (const line of row.lines ?? []) {
       if (line.original_sale_item_ulid) {
         nextQty[line.original_sale_item_ulid] = formatDecimal(line.quantity)
+        if(line.lot_inputs) nextLots[line.original_sale_item_ulid]=line.lot_inputs
       } else if (line.product) {
         nextGeneral.push({
           key: line.ulid,
@@ -507,6 +516,7 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
           product_ulid: line.product.ulid,
           product_number: line.product.product_number,
           product_name: line.product.name,
+          track_batch:line.product.track_batch,track_expiry:line.product.track_expiry,lot_inputs:line.lot_inputs,
           unit_code: line.unit?.code ?? '—',
           quantity: formatDecimal(line.quantity),
           unit_price: formatDecimal(line.unit_price),
@@ -515,7 +525,7 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
         })
       }
     }
-    setLineQty(nextQty)
+    setLinkedLotInputs(nextLots); setLineQty(nextQty)
     setGeneralRows(nextGeneral)
     setGeneralActiveRowKey(null)
     setSalePickerOpen(false)
@@ -532,7 +542,7 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
     }
     setSalesmanFilterUlid(sale.salesman?.ulid ?? '')
     setDocument(null)
-    setLineQty({})
+    setLinkedLotInputs({}); setLineQty({})
     setGeneralRows([])
     setGeneralProductSearch('')
     setGeneralProductPickerOpen(false)
@@ -605,7 +615,7 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
           row.key === existingRow.key
             ? {
                 ...row,
-                quantity: ((Number.parseFloat(row.quantity) || 0) + 1).toFixed(6),
+                quantity: ((Number.parseFloat(row.quantity) || 0) + 1).toFixed(6),lot_inputs:null,
               }
             : row,
         ),
@@ -629,6 +639,7 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
               product_ulid: product.ulid,
               product_number: product.product_number,
               product_name: product.name,
+              track_batch:product.track_batch,track_expiry:product.track_expiry,lot_inputs:null,
               unit_code: product.base_unit?.code ?? '—',
               unit_price: retailPrice(product),
               discount_percent: '0.00000000',
@@ -644,6 +655,7 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
           product_ulid: product.ulid,
           product_number: product.product_number,
           product_name: product.name,
+              track_batch:product.track_batch,track_expiry:product.track_expiry,lot_inputs:null,
           unit_code: product.base_unit?.code ?? '—',
           quantity: '1.0',
           unit_price: retailPrice(product),
@@ -869,6 +881,7 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
           const payload = {
             product_ulid: row.product_ulid,
             quantity: qty(row.quantity),
+            lot_inputs:row.lot_inputs??null,
             unit_price: Number(row.unit_price || 0).toFixed(4),
             discount_percent: Number(row.discount_percent || 0).toFixed(8),
             reason: reason || null,
@@ -907,6 +920,7 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
           const payload = {
             sale_item_ulid: saleItemUlid,
             quantity: qty(quantity),
+            lot_inputs:linkedLotInputs[saleItemUlid]??null,
             reason: reason || null,
           }
 
@@ -1107,7 +1121,7 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
                           setSaleSearch(e.target.value)
                           setSaleLabel('')
                           setSaleUlid('')
-                          setLineQty({})
+                          setLinkedLotInputs({}); setLineQty({})
                           setGeneralRows([])
                           setGeneralActiveRowKey(null)
                           setSalePickerOpen(true)
@@ -1231,7 +1245,7 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
                       setSaleUlid('')
                       setSaleLabel('')
                       setSaleSearch('')
-                      setLineQty({})
+                      setLinkedLotInputs({}); setLineQty({})
                     }}
                   />
                 </div>
@@ -1287,7 +1301,7 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
                       setSaleUlid('')
                       setSaleLabel('')
                       setSaleSearch('')
-                      setLineQty({})
+                      setLinkedLotInputs({}); setLineQty({})
                     }}
                   />
                 </div>
@@ -1367,6 +1381,7 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
                     <tr key={row.sale_item_ulid}>
                       <td>
                         <strong>{row.product.product_number}</strong> — {row.product.name}
+                        {!readOnly&&row.lot_tracking_active&&<UiButton label={linkedLotInputs[row.sale_item_ulid]?'Edit lots':'Verify lots'} disabled={Number(lineQty[row.sale_item_ulid]??0)<=0} onClick={()=>setLotEditor({key:row.sale_item_ulid,productUlid:row.product.ulid,productName:row.product.name,required:displayQuantity(scaled(lineQty[row.sale_item_ulid]??'')*scaled(row.conversion_factor,8)/100000000n),mode:'source',sourceLots:row.returnable_lots,value:linkedLotInputs[row.sale_item_ulid]})}/>}
                       </td>
                       <td>{row.line_kind.replace('_', ' ')}</td>
                       <td className="is-num">{formatDecimal(row.original_quantity)}</td>
@@ -1389,6 +1404,7 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
                             onChange={(e) => {
                               const value = e.target.value
                               if (value !== '' && !/^\d+(?:\.\d{0,6})?$/.test(value)) return
+                              setLinkedLotInputs(previous=>{const next={...previous};delete next[row.sale_item_ulid];return next})
                               setLineQty((prev) => ({ ...prev, [row.sale_item_ulid]: value }))
                             }}
                             onBlur={() => {
@@ -1518,6 +1534,7 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
                               <strong>{row.product_number}</strong> — {row.product_name}
                             </button>
                           )}
+                          {!readOnly&&(row.track_batch||row.track_expiry||row.lot_inputs)&&<UiButton label={row.lot_inputs?'Edit lots':'Verify lots'} disabled={Number(row.quantity)<=0} onClick={()=>setLotEditor({key:row.key,productUlid:row.product_ulid,productName:row.product_name,required:displayQuantity(scaled(row.quantity)),mode:'receipt',value:row.lot_inputs})}/>}
                         </td>
                         <td className="is-num is-edit">
                           {readOnly ? formatDecimal(row.quantity) : (
@@ -1532,7 +1549,7 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
                               onChange={(e) => {
                                 const value = e.target.value
                                 if (value !== '' && !/^\d+(?:\.\d{0,6})?$/.test(value)) return
-                                setGeneralRows((rows) => rows.map((item) => item.key === row.key ? { ...item, quantity: value } : item))
+                                setGeneralRows((rows) => rows.map((item) => item.key === row.key ? { ...item, quantity: value,lot_inputs:null } : item))
                               }}
                             />
                           )}
@@ -1913,6 +1930,7 @@ export function SalesReturnsPage({ active = true }: { active?: boolean } = {}) {
           />
         </div>
       ) : null}
+      {lotEditor&&<ReturnLotEditor key={lotEditor.key} productUlid={lotEditor.productUlid} productName={lotEditor.productName} required={lotEditor.required} mode={lotEditor.mode} sourceLots={lotEditor.sourceLots} value={lotEditor.value} warehouseUlid={lotEditor.warehouseUlid} onClose={()=>setLotEditor(null)} onApply={input=>{if(lotEditor.mode==='source')setLinkedLotInputs(previous=>({...previous,[lotEditor.key]:input}));else setGeneralRows(previous=>previous.map(row=>row.key===lotEditor.key?{...row,lot_inputs:input}:row));setLotEditor(null)}}/>}
     </section>
   )
 }

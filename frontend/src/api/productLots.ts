@@ -45,3 +45,7 @@ export function displayQuantity(value: bigint): string {
   const digits = value.toString().padStart(7, '0')
   return digits.slice(0, -6) + '.' + digits.slice(-6)
 }
+
+export type ReturnLotEntry = { lot_ulid?: string; batch_number?: string | null; expiry_date?: string | null; quantity: string }
+export type ReturnLotInput = { verified: true; entries: ReturnLotEntry[] }
+export type ReturnableLot = LotIdentity & { lot_ulid: string }

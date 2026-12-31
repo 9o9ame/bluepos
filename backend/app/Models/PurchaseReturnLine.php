@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'expiry_date',
     'reason',
     'notes',
+    'lot_inputs',
 ])]
 class PurchaseReturnLine extends Model
 {
@@ -34,6 +35,7 @@ class PurchaseReturnLine extends Model
     protected function casts(): array
     {
         return [
+            'lot_inputs' => 'array',
             'quantity' => 'decimal:6',
             'conversion_factor' => 'decimal:8',
             'base_quantity' => 'decimal:6',

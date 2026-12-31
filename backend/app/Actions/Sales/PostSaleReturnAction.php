@@ -8,6 +8,7 @@ use App\Enums\SaleStatus;
 use App\Enums\StockMovementType;
 use App\Enums\WarehouseStatus;
 use App\Exceptions\ApiException;
+use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\SaleReturn;
 use App\Models\SaleReturnLine;
@@ -61,10 +62,17 @@ class PostSaleReturnAction
             }
 
             $invoiceMode = $document->sale_id !== null;
-            if ($invoiceMode && (! $document->sale || $document->sale->status !== SaleStatus::Posted)) {
-                throw ValidationException::withMessages([
-                    'sale_ulid' => 'Original sale must remain posted.',
-                ]);
+            if ($invoiceMode) {
+                $sale = Sale::query()->forTenant($this->tenantContext->tenantId())
+                    ->where('branch_id', $document->branch_id)->where('warehouse_id', $document->warehouse_id)
+                    ->whereKey($document->sale_id)->lockForUpdate()->first();
+                if (! $sale || $sale->status !== SaleStatus::Posted) {
+                    throw ValidationException::withMessages(['sale_ulid' => 'Original sale must remain posted.']);
+                }
+                if ($sale->latestRevision()->exists()) {
+                    throw new ApiException('SALE_RETURN_SOURCE_AMENDED', 'Original sale changed after the draft was created; return source must be revision-aware.', 409);
+                }
+                $document->setRelation('sale', $sale);
             }
 
             if (! $document->warehouse || $document->warehouse->status !== WarehouseStatus::Active) {
@@ -153,6 +161,8 @@ class PostSaleReturnAction
                     'product' => $line->product,
                     'movement_type' => StockMovementType::SaleReturn,
                     'quantity' => (string) $line->stock_quantity,
+                    'lot_inputs' => $line->lot_inputs,
+                    'lot_general' => ! $invoiceMode,
                     'lot_source' => $invoiceMode ? ['document_ulid' => $document->sale->ulid, 'line_ulid' => $saleItem->ulid] : null,
                     'unit_cost' => $originalUnitCost,
                     'reference_type' => 'sale_return',

@@ -13,6 +13,8 @@ on:
       - 'backend/tests/Feature/ProductLotTrackingTest.php'
       - 'backend/config/inventory.php'
       - 'backend/database/migrations/*product_batches*.php'
+      - 'backend/database/migrations/*lot_inputs*.php'
+      - 'backend/app/Http/Requests/Inventory/**'
       - 'backend/app/Platform/**'
       - 'backend/app/Jobs/ProcessTenantImport.php'
       - 'backend/app/Http/Controllers/Platform/TenantImportController.php'
@@ -112,6 +114,7 @@ jobs:
           php artisan test \
             tests/Feature/CreateSaleTest.php \
             tests/Feature/SaleReturnTest.php \
+            tests/Feature/SalesReturnAccountingTest.php \
             tests/Feature/PurchaseInvoiceTest.php \
             tests/Feature/PurchaseReturnTest.php \
             tests/Feature/SaleAmendmentTest.php \

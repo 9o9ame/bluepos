@@ -68,6 +68,8 @@ class PostPurchaseReturnAction
             if ($invoiceMode) {
                 $invoice = PurchaseInvoice::query()
                     ->forTenant($this->tenantContext->tenantId())
+                    ->where('branch_id', $document->branch_id)
+                    ->where('warehouse_id', $document->warehouse_id)
                     ->whereKey($document->purchase_invoice_id)
                     ->lockForUpdate()
                     ->first();
@@ -76,6 +78,9 @@ class PostPurchaseReturnAction
                     throw ValidationException::withMessages([
                         'purchase_ulid' => 'Original purchase invoice must remain posted.',
                     ]);
+                }
+                if ($invoice->latestRevision()->exists()) {
+                    throw new ApiException('PURCHASE_RETURN_SOURCE_AMENDED', 'Original purchase changed after the draft was created; return source must be revision-aware.', 409);
                 }
             }
 
@@ -173,6 +178,8 @@ class PostPurchaseReturnAction
                     'movement_type' => StockMovementType::PurchaseReturn,
                     'quantity' => $negativeQty,
                     'lot_identity' => ['batch_number' => $line->batch_number, 'expiry_date' => $line->expiry_date],
+                    'lot_inputs' => $line->lot_inputs,
+                    'lot_general' => ! $invoiceMode,
                     'lot_source' => $invoiceMode ? ['document_ulid' => $invoice->ulid, 'line_ulid' => $purchaseLine->ulid] : null,
                     'unit_cost' => $inventoryUnitCost,
                     'reference_type' => 'purchase_return',
