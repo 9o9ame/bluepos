@@ -1,3 +1,4 @@
+import type { InventoryLotInput } from './productLots'
 import { apiFetch } from './client'
 import type { Expense, ExpenseAccountOption, ExpensePayload, Sale, SaleHold, SaleHoldPayload, SalePayment, SalePaymentAccountOption, SalePaymentMethod, SalePayload, SaleProductWiseRow, SaleQuotation, SalesmanOption } from '../types/sales'
 
@@ -180,6 +181,10 @@ export function fetchSale(saleUlid: string) {
   return apiFetch<Sale>(`/api/sales/${saleUlid}`)
 }
 
+export function fetchSaleRevisionLots(saleUlid:string) {
+  return apiFetch<{data:Array<{product_ulid:string;quantity:string;lot_inputs:InventoryLotInput}>}>(`/api/sales/${saleUlid}/revision-lots`,{busy:'none'})
+}
+
 export function amendSale(
   saleUlid: string,
   payload: Omit<
@@ -192,7 +197,7 @@ export function amendSale(
     | 'payment_due'
     | 'initial_payment'
     | 'initial_payments'
-  > & { revision_reason: string },
+  > & { revision_reason: string; lot_revision_inputs?: Array<{product_ulid:string;lot_inputs:InventoryLotInput}> },
   idempotencyKey: string,
 ) {
   return apiFetch<Sale>(`/api/sales/${saleUlid}/amend`, {

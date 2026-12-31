@@ -148,6 +148,7 @@ class AmendSaleAction
                 $before,
                 $prepared['lines'],
                 $revisionNumber,
+                $data['lot_revision_inputs'] ?? [],
             );
 
             $previousJournal = $this->effectiveJournal($sale, $before);

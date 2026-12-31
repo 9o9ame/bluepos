@@ -73,10 +73,60 @@ final class LotRevisionPlanner
         return $this->plan($old,$desired,$before,$after);
     }
 
-    private function effective(Warehouse $warehouse, Product $product, string $documentUlid, array $types, string $expected): array
+    /** Effective sold quantity is negative; restoration always uses exact own lots. */
+    public function sale(Warehouse $warehouse, Product $product, string $documentUlid, string $beforeSold, string $afterSold, ?array $input, string $saleDate): ?array
+    {
+        if (! $this->lots->active((int) $warehouse->tenant_id,$warehouse->id,$product->id)) {
+            if ($input !== null) {
+                throw new ApiException('LOT_NOT_ACTIVE','Lot tracking is not active for this product and warehouse.',422);
+            }
+            return null;
+        }
+        $before = bcsub('0',$beforeSold,6);
+        $after = bcsub('0',$afterSold,6);
+        $old = $this->effective($warehouse,$product,$documentUlid,['sale','sale_amendment'],$before);
+        $desired = [];
+        if (bccomp($afterSold,'0',6)>0) {
+            if ($input === null) {
+                if (bccomp($beforeSold,$afterSold,6)!==0) {
+                    throw new ApiException('LOT_SELECTION_REQUIRED','Verify complete revised sold lot quantities, including any free stock.',422);
+                }
+                $desired = $old;
+            } else {
+                $normalized = $this->lots->normalizeReturnInputs($warehouse,$product,$input,$afterSold,false);
+                foreach ($normalized['entries'] as $row) {
+                    $batch = $this->lots->batches((int) $warehouse->tenant_id,$warehouse->id,$product->id)
+                        ->where('ulid',$row['lot_ulid'])->firstOrFail();
+                    $this->add($desired,['batch_number'=>$batch->batch_number,'expiry_date'=>$batch->expiry_date?->toDateString(),
+                        'lot_ulid'=>$batch->ulid],bcsub('0',$row['quantity'],6));
+                }
+            }
+        } elseif ($input !== null) {
+            throw new ApiException('LOT_QUANTITY_MISMATCH','A removed product must not have revised sold lot inputs.',422);
+        }
+        $plan = $this->plan($old,$desired,$before,$after);
+        $minimum = max(now()->toDateString(),$saleDate);
+        foreach ($plan['changes'] as $row) {
+            if (bccomp($row['quantity'],'0',6)<0 && $row['expiry_date']!==null && $row['expiry_date']<$minimum) {
+                throw new ApiException('LOT_NOT_AVAILABLE','An amended sale cannot newly withdraw expired stock.',422);
+            }
+        }
+        return $plan;
+    }
+
+    public function saleSelection(Warehouse $warehouse, Product $product, string $documentUlid, string $sold): ?array
+    {
+        if (! $this->lots->active((int) $warehouse->tenant_id,$warehouse->id,$product->id)) {
+            return null;
+        }
+        $old = $this->effective($warehouse,$product,$documentUlid,['sale','sale_amendment'],bcsub('0',$sold,6),false);
+        return $this->selection($warehouse,$product,['desired'=>array_values($old)],bcsub('0',$sold,6));
+    }
+
+    private function effective(Warehouse $warehouse, Product $product, string $documentUlid, array $types, string $expected, bool $lock = true): array
     {
         $balance = StockBalance::query()->forTenant((int) $warehouse->tenant_id)
-            ->where('warehouse_id',$warehouse->id)->where('product_id',$product->id)->lockForUpdate()->firstOrFail();
+            ->where('warehouse_id',$warehouse->id)->where('product_id',$product->id)->when($lock, fn ($query)=>$query->lockForUpdate())->firstOrFail();
         $this->lots->assertProjection($balance);
         $rows = StockMovement::query()->forTenant((int) $warehouse->tenant_id)
             ->where('warehouse_id',$warehouse->id)->where('product_id',$product->id)

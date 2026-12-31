@@ -379,6 +379,34 @@ class SaleController extends Controller
         );
     }
 
+    public function revisionLots(string $saleUlid, TenantContext $tenantContext, PermissionService $permissions,
+        \App\Actions\Inventory\LotRevisionPlanner $planner, \App\Actions\Sales\BuildSaleEffectiveSnapshotAction $snapshots): array
+    {
+        $sale = $this->find($saleUlid,$tenantContext);
+        $this->authorize('amend',$sale);
+        abort_unless($permissions->can('inventory.view'),403);
+        if ((int) $sale->warehouse_id !== $tenantContext->warehouseId()) {
+            throw new ApiException('NOT_FOUND','Switch to the invoice warehouse to review lots.',404);
+        }
+        $before = $snapshots->current($sale);
+        $quantities = [];
+        foreach ($before['items'] ?? [] as $row) {
+            $ulid = $row['product']['ulid'] ?? null;
+            if ($ulid) {
+                $quantities[$ulid] = bcadd($quantities[$ulid] ?? '0',(string) $row['stock_quantity'],6);
+            }
+        }
+        $rows = [];
+        foreach ($quantities as $ulid=>$quantity) {
+            $product = \App\Models\Product::query()->forTenant($tenantContext->tenantId())->where('ulid',$ulid)->firstOrFail();
+            $selection = $planner->saleSelection($tenantContext->warehouse(),$product,$sale->ulid,$quantity);
+            if ($selection !== null) {
+                $rows[] = ['product_ulid'=>$ulid,'quantity'=>$quantity,'lot_inputs'=>$selection];
+            }
+        }
+        return ['data'=>$rows];
+    }
+
     public function amend(
         AmendSaleRequest $request,
         string $saleUlid,

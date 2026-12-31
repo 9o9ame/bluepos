@@ -527,6 +527,60 @@ class ProductLotTrackingTest extends TestCase
         $this->assertSame('60.0000',(string) $balance->fresh()->stock_value);
     }
 
+    public function test_activated_sale_revisions_restore_original_lots_and_require_verified_effective_selection(): void
+    {
+        $this->signInOwner('lot-sale-revision')->assertOk();
+        $this->purchaseClearing();
+        config(['inventory.lot_activation_enabled'=>true]);
+        $product=$this->product();
+        $route='/api/inventory/products/'.$product->ulid.'/lots';
+        $this->postJson($route.'/activate',['expected_last_movement_ulid'=>null,'physical_count_verified'=>true,
+            'reason'=>'Verified empty before sale','lots'=>[]],$this->idem('sale-revision-active'))->assertOk();
+        $supplier=$this->postJson('/api/suppliers',['code'=>'REV-SALE-SUP','name'=>'Sale Revision Supplier'])->assertCreated()->json('ulid');
+        $this->purchase($product,$supplier,'A',now()->addDays(10)->toDateString(),'3');
+        $this->purchase($product,$supplier,'B',now()->addDays(20)->toDateString(),'5');
+        $this->purchase($product,$supplier,'EXPIRED',now()->subDay()->toDateString(),'1');
+        $lots=collect($this->getJson($route)->assertOk()->json('lots'))->keyBy('batch_number');
+        $sale=$this->sale($product,'4','amendable-lot-sale');
+        $original=StockMovement::query()->where('reference_ulid',$sale)->sole();
+        $originalEvidence=$original->lot_allocations;
+        $options=$this->getJson('/api/sales/'.$sale.'/revision-lots')->assertOk()->assertJsonPath('data.0.quantity','4.000000');
+        $this->assertNoInternalIds($options->json());
+        $before=collect($options->json('data.0.lot_inputs.entries'))->keyBy('lot_ulid');
+        $this->assertSame('3.000000',$before[$lots['A']['ulid']]['quantity']);
+        $this->assertSame('1.000000',$before[$lots['B']['ulid']]['quantity']);
+        $item=['product_ulid'=>$product->ulid,'unit_ulid'=>$product->baseUnit->ulid,'quantity'=>'2'];
+        $amend=fn (string $key,array $row,?array $entries)=>$this->patchJson('/api/sales/'.$sale.'/amend',[
+            'revision_reason'=>'Verified corrected sale','items'=>[$row],
+            ...($entries===null?[]:['lot_revision_inputs'=>[['product_ulid'=>$product->ulid,'lot_inputs'=>['verified'=>true,'entries'=>$entries]]]]),
+        ],$this->idem($key));
+        $amend('sale-lot-missing',$item,null)->assertStatus(422)->assertJsonPath('error.key','LOT_SELECTION_REQUIRED');
+        $amend('sale-lot-expired',$item,[['lot_ulid'=>$lots['EXPIRED']['ulid'],'quantity'=>'1'],['lot_ulid'=>$lots['B']['ulid'],'quantity'=>'1']])
+            ->assertStatus(422)->assertJsonPath('error.key','LOT_NOT_AVAILABLE');
+        $amend('sale-lot-restore',$item,[['lot_ulid'=>$lots['A']['ulid'],'quantity'=>'1'],['lot_ulid'=>$lots['B']['ulid'],'quantity'=>'1']])
+            ->assertOk()->assertJsonPath('revision_number',1);
+        $this->getJson($route)->assertOk()->assertJsonPath('quantity','7.000000');
+        $this->assertSame('2.000000',(string) ProductBatch::query()->where('batch_number','A')->sole()->quantity);
+        $this->assertSame('4.000000',(string) ProductBatch::query()->where('batch_number','B')->sole()->quantity);
+        $amend('sale-lot-reclass',$item,[['lot_ulid'=>$lots['B']['ulid'],'quantity'=>'2']])->assertOk()->assertJsonPath('revision_number',2);
+        $amend('sale-lot-reclass',$item,[['lot_ulid'=>$lots['B']['ulid'],'quantity'=>'2']])->assertOk()->assertJsonPath('revision_number',2);
+        $movement=StockMovement::query()->where('reference_ulid',$sale)->where('movement_type',StockMovementType::LotReclassification->value)->sole();
+        $this->assertSame('0.000000',(string) $movement->quantity);
+        $this->assertSame('0.0000',(string) $movement->total_cost);
+        $this->assertCount(2,$movement->lot_allocations['entries']);
+        $this->assertSame('3.000000',(string) ProductBatch::query()->where('batch_number','A')->sole()->quantity);
+        $this->assertSame('3.000000',(string) ProductBatch::query()->where('batch_number','B')->sole()->quantity);
+        $this->assertSame($originalEvidence,$original->fresh()->lot_allocations);
+        $balance=StockBalance::query()->where('product_id',$product->id)->sole();
+        $this->assertSame('70.0000',(string) $balance->stock_value);
+        $this->getJson('/api/sales/'.$sale.'/revision-lots')->assertOk()
+            ->assertJsonPath('data.0.lot_inputs.entries.0.lot_ulid',$lots['B']['ulid'])
+            ->assertJsonPath('data.0.lot_inputs.entries.0.quantity','2.000000');
+        $amend('sale-lot-unchanged',$item,null)->assertOk()->assertJsonPath('revision_number',3);
+        $this->assertSame(3,StockMovement::query()->where('reference_ulid',$sale)->count());
+        $this->postJson('/api/sales-returns',['sale_ulid'=>$sale],$this->idem('amended-sale-link-return'))->assertStatus(409);
+    }
+
     private function product(): Product
     {
         $unit = collect($this->getJson('/api/units')->assertOk()->json())->firstWhere('code','PCS')['ulid'];

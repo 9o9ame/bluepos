@@ -3,6 +3,8 @@
 namespace App\Actions\Sales;
 
 use App\Actions\Inventory\PostStockMovementAction;
+use App\Actions\Inventory\LotRevisionPlanner;
+use App\Authz\PermissionService;
 use App\Enums\StockMovementType;
 use App\Exceptions\ApiException;
 use App\Models\Product;
@@ -27,15 +29,9 @@ class PostSaleAmendmentStockDeltaAction
         array $before,
         array $preparedLines,
         int $revisionNumber,
+        array $lotInputs = [],
     ): string {
         $tenantId = $this->tenantContext->tenantId();
-        $affectedProducts = array_map(fn ($line) => (string) ($line['product']['ulid'] ?? ''), $before['items'] ?? []);
-        foreach ($preparedLines as $line) {
-            $item = $line['product'] ?? null;
-            $affectedProducts[] = $item instanceof Product ? $item->ulid : (string) ($item['ulid'] ?? '');
-        }
-        app(\App\Actions\Inventory\ProductLotAllocator::class)->assertUnsupported($tenantId, (int) $sale->warehouse_id, $affectedProducts);
-
         if ((int) $sale->tenant_id !== $tenantId) {
             throw new ApiException('NOT_FOUND', 'The requested resource was not found.', 404);
         }
@@ -68,6 +64,18 @@ class PostSaleAmendmentStockDeltaAction
             );
         }
 
+        $inputs = [];
+        if ($lotInputs !== [] && ! app(PermissionService::class)->can('inventory.view')) {
+            throw new ApiException('FORBIDDEN','You are not allowed to verify lot quantities.',403);
+        }
+        foreach ($lotInputs as $row) {
+            $ulid = $row['product_ulid'];
+            if (! isset($afterByProduct[$ulid]) || isset($inputs[$ulid]) || ! is_array($row['lot_inputs'] ?? null)) {
+                throw new ApiException('LOT_QUANTITY_MISMATCH','Verify each revised product once and only for products on this invoice.',422);
+            }
+            $inputs[$ulid] = $row['lot_inputs'];
+        }
+
         $productUlids = array_values(array_unique(array_merge(
             array_keys($beforeByProduct),
             array_keys($afterByProduct),
@@ -92,7 +100,9 @@ class PostSaleAmendmentStockDeltaAction
             $afterQty = $afterByProduct[$productUlid] ?? '0.000000';
             $soldDelta = bcsub($afterQty, $beforeQty, 6);
 
-            if (bccomp($soldDelta, '0', 6) === 0) {
+            $plan = app(LotRevisionPlanner::class)->sale($sale->warehouse,$product,$sale->ulid,$beforeQty,$afterQty,
+                $inputs[$productUlid] ?? null,$sale->sale_date->toDateString());
+            if (bccomp($soldDelta,'0',6)===0 && ($plan===null || $plan['changes']===[])) {
                 continue;
             }
 
@@ -106,9 +116,10 @@ class PostSaleAmendmentStockDeltaAction
             $this->postMovement->execute([
                 'warehouse' => $sale->warehouse,
                 'product' => $product,
-                'movement_type' => StockMovementType::SaleAmendment,
+                'movement_type' => bccomp($movementQty,'0',6)===0 ? StockMovementType::LotReclassification : StockMovementType::SaleAmendment,
+                'lot_revision' => $plan===null ? null : ['changes'=>$plan['changes'],'number'=>$revisionNumber],
                 'quantity' => $movementQty,
-                'unit_cost' => $unitCost,
+                'unit_cost' => bccomp($movementQty,'0',6)===0 ? '0.0000' : $unitCost,
                 'reference_type' => 'sale_amendment',
                 'reference_ulid' => $sale->ulid,
                 'reference_line_ulid' => null,

@@ -1,3 +1,10 @@
+## 2026-12-31 — RR-11 verified sale revisions (pilot Stage C2a)
+
+- Sales Invoice revision uses exact effective signed lot allocations from immutable own source history, explicit complete verified product quantities including free goods, scoped review and zero-net correction. Additional expired withdrawal refused; original movement, COGS and journal revision behavior unchanged.
+- Linked returns against amended sources remain guarded until revision-aware lineage exists. Return revisions and projection repair still pending; activation OFF.
+
+---
+
 ## 2026-12-31 — RR-11 lot-aware purchase and adjustment revisions (pilot Stage C1)
 
 - Effective immutable document allocations reconciled per product/lot, exact signed revision deltas, zero-net identity reclassification separate from valued purchase corrections. Verified physical purchase correction confirmation and complete effective adjustment allocations, not just the difference.

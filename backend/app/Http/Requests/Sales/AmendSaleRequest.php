@@ -30,8 +30,14 @@ class AmendSaleRequest extends StoreSaleRequest
             $rules['initial_payments.*.reference'],
             $rules['initial_payments.*.account_ulid'],
             $rules['warehouse_ulid'],
+            $rules['items.*.lot_selection'], $rules['items.*.lot_fefo_confirmed'],
+            $rules['items.*.lot_selection.*.lot_ulid'], $rules['items.*.lot_selection.*.quantity'],
         );
 
+        $rules['lot_revision_inputs'] = ['sometimes','array','max:500'];
+        $rules['lot_revision_inputs.*'] = ['array:product_ulid,lot_inputs'];
+        $rules['lot_revision_inputs.*.product_ulid'] = ['required','string','size:26','distinct'];
+        $rules = [...$rules,...\App\Http\Requests\Inventory\InventoryLotInputRules::rules(false,'lot_revision_inputs.*.')];
         $rules['revision_reason'] = ['required', 'string', 'max:500'];
 
         return $rules;

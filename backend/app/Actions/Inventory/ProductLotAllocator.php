@@ -105,8 +105,10 @@ final class ProductLotAllocator
             return null;
         }
         $this->assertProjection($balance);
-        if (($data['reference_type'] ?? null) === 'inventory_adjustment_amendment'
+        if ((($data['reference_type'] ?? null) === 'inventory_adjustment_amendment'
             && in_array($type,[StockMovementType::AdjustmentIn,StockMovementType::AdjustmentOut,StockMovementType::LotReclassification],true)
+            || ($data['reference_type'] ?? null) === 'sale_amendment'
+            && in_array($type,[StockMovementType::SaleAmendment,StockMovementType::LotReclassification],true))
             && isset($data['lot_revision'])) {
             return $this->applyRevisionDelta($balance,$warehouse,$product,$data['lot_revision']['changes'],$quantity,$data['lot_revision']['number']);
         }

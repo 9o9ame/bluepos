@@ -24,6 +24,7 @@ import { evaluateSaleOffers } from '../api/saleSchemes'
 import { amendSale, createSale, createSaleHold, createSaleQuotation, deleteSaleHold, fetchNextSaleDocumentNumber, fetchSale, fetchSaleHolds, fetchSalePaymentAccounts, fetchSaleQuotation, fetchSaleQuotations, fetchSales, fetchSalesmen, updateSaleQuotation } from '../api/sales'
 import { previewSaleReceipt, printSaleReceipt } from '../features/sales/saleReceipt'
 import { SaleLotReview } from '../features/sales/SaleLotReview'
+import { SaleRevisionLotReview, type SaleRevisionLotChoice } from '../features/sales/SaleRevisionLotReview'
 import { PackagingPicker } from '../features/sales/PackagingPicker'
 import { SaleFinalizePaymentPanel } from '../features/sales/SaleFinalizePaymentPanel'
 import { PartyModal } from '../components/parties/PartyModal'
@@ -175,6 +176,8 @@ export function SalesInvoicePage({
   const [copyFromValue, setCopyFromValue] = useState('')
   const [quotationValue, setQuotationValue] = useState('')
   const [editingQuotationUlid, setEditingQuotationUlid] = useState<string | null>(null)
+  const [revisionLotReviewOpen,setRevisionLotReviewOpen]=useState(false)
+  const revisionLotChoices=useRef<SaleRevisionLotChoice[]>([])
   const [amendingSale, setAmendingSale] = useState<Sale | null>(null)
 
   const [selectedCustomer, setSelectedCustomer] = useState<Party | null>(null)
@@ -603,6 +606,7 @@ export function SalesInvoicePage({
       cart.restoreSaleDocument(source, productsByUlid, stockByProduct)
 
       setInvoiceValue(source.document_number)
+      revisionLotChoices.current=[]
       setAmendingSale(source)
       setCopyFromValue('')
       setQuotationValue('')
@@ -1018,6 +1022,7 @@ export function SalesInvoicePage({
             invoice_discount_amount: payload.invoice_discount_amount,
             notes: cart.notes || null,
             revision_reason: 'Posted invoice corrected from Sales Invoice screen',
+            lot_revision_inputs:revisionLotChoices.current,
           },
           amendmentIdempotencyKeyRef.current,
         )
@@ -1675,6 +1680,24 @@ export function SalesInvoicePage({
     await customersQuery.refetch()
   }
 
+  async function requestAmendment() {
+    revisionLotChoices.current=[]
+    if(canReviewLots) {
+      try {
+        const products=[...new Set(cart.lines.map(line=>line.product_ulid))]
+        const positions=await Promise.all(products.map(fetchProductLots))
+        if(positions.some(position=>position.active)) {
+          setRevisionLotReviewOpen(true)
+          return
+        }
+      } catch(error) {
+        setSaveError(error instanceof Error?error.message:'Unable to check lot stock before amending.')
+        return
+      }
+    }
+    saveMutation.mutate([])
+  }
+
   const stockIssue = useMemo(() => {
     if (amendingSale) {
       return null
@@ -1772,7 +1795,7 @@ export function SalesInvoicePage({
           !saveMutation.isPending
         ) {
           if (amendingSale) {
-            saveMutation.mutate([])
+            requestAmendment()
           } else {
             setPaymentModalOpen(true)
           }
@@ -2267,7 +2290,7 @@ export function SalesInvoicePage({
                 }
                 onClick={() => {
                   if (amendingSale) {
-                    saveMutation.mutate([])
+                    requestAmendment()
                   } else {
                     setPaymentModalOpen(true)
                   }
@@ -3146,7 +3169,7 @@ export function SalesInvoicePage({
                     }
                     onClick={() => {
                       if (amendingSale) {
-                        saveMutation.mutate([])
+                        requestAmendment()
                       } else {
                         setPaymentModalOpen(true)
                       }
@@ -3514,6 +3537,8 @@ export function SalesInvoicePage({
         </UiModal>
       ) : null}
 
+      {revisionLotReviewOpen&&amendingSale&&<SaleRevisionLotReview saleUlid={amendingSale.ulid} lines={cart.lines}
+        onClose={()=>setRevisionLotReviewOpen(false)} onApply={choices=>{revisionLotChoices.current=choices;setRevisionLotReviewOpen(false);saveMutation.mutate([])}}/>}
       {paymentModalOpen && cart.hasPaidLines ? (
         <UiModal
           open
