@@ -49,6 +49,7 @@ class AmendInventoryAdjustmentAction
             $idempotencyKey,
             $tenantId,
         ): InventoryAdjustment {
+            app(\App\Actions\Inventory\StockLedgerLock::class)->acquire($this->tenantContext->tenantId());
             $existingRevision = DocumentRevision::query()
                 ->forTenant($tenantId)
                 ->where('document_type', 'inventory_adjustment')

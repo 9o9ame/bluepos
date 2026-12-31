@@ -33,6 +33,7 @@ class PostInventoryAdjustmentAction
     public function execute(InventoryAdjustment $document): InventoryAdjustment
     {
         return DB::transaction(function () use ($document): InventoryAdjustment {
+            app(\App\Actions\Inventory\StockLedgerLock::class)->acquire($this->tenantContext->tenantId());
             $tenantId = $this->tenantContext->tenantId();
 
             $document = InventoryAdjustment::query()

@@ -29,6 +29,12 @@ class PostSaleAmendmentStockDeltaAction
         int $revisionNumber,
     ): string {
         $tenantId = $this->tenantContext->tenantId();
+        $affectedProducts = array_map(fn ($line) => (string) ($line['product']['ulid'] ?? ''), $before['items'] ?? []);
+        foreach ($preparedLines as $line) {
+            $item = $line['product'] ?? null;
+            $affectedProducts[] = $item instanceof Product ? $item->ulid : (string) ($item['ulid'] ?? '');
+        }
+        app(\App\Actions\Inventory\ProductLotAllocator::class)->assertUnsupported($tenantId, (int) $sale->warehouse_id, $affectedProducts);
 
         if ((int) $sale->tenant_id !== $tenantId) {
             throw new ApiException('NOT_FOUND', 'The requested resource was not found.', 404);

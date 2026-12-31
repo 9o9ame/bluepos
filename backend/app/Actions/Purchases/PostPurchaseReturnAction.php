@@ -32,6 +32,7 @@ class PostPurchaseReturnAction
     public function execute(PurchaseReturn $document): PurchaseReturn
     {
         return DB::transaction(function () use ($document): PurchaseReturn {
+            app(\App\Actions\Inventory\StockLedgerLock::class)->acquire($this->tenantContext->tenantId());
             $document = PurchaseReturn::query()
                 ->with([
                     'warehouse',
@@ -171,6 +172,8 @@ class PostPurchaseReturnAction
                     'product' => $product,
                     'movement_type' => StockMovementType::PurchaseReturn,
                     'quantity' => $negativeQty,
+                    'lot_identity' => ['batch_number' => $line->batch_number, 'expiry_date' => $line->expiry_date],
+                    'lot_source' => $invoiceMode ? ['document_ulid' => $invoice->ulid, 'line_ulid' => $purchaseLine->ulid] : null,
                     'unit_cost' => $inventoryUnitCost,
                     'reference_type' => 'purchase_return',
                     'reference_ulid' => $document->ulid,

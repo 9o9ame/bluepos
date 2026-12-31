@@ -24,6 +24,7 @@ class PostOpeningBalanceAction
     public function execute(InventoryOpeningBalance $document): InventoryOpeningBalance
     {
         return DB::transaction(function () use ($document): InventoryOpeningBalance {
+            app(\App\Actions\Inventory\StockLedgerLock::class)->acquire($this->tenantContext->tenantId());
             $document = InventoryOpeningBalance::query()
                 ->with(['warehouse', 'lines.product'])
                 ->whereKey($document->id)

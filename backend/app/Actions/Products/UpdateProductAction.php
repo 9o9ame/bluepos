@@ -22,6 +22,7 @@ class UpdateProductAction
     public function execute(Product $product, array $data): Product
     {
         return DB::transaction(function () use ($product, $data): Product {
+            app(\App\Actions\Inventory\StockLedgerLock::class)->acquire($this->tenantContext->tenantId());
             $tenantId = $this->tenantContext->tenantId();
             $product = Product::query()
                 ->forTenant($tenantId)
@@ -70,6 +71,16 @@ class UpdateProductAction
                 $payload['status'] = $data['is_active'] ? ProductStatus::Active : ProductStatus::Discontinued;
             }
 
+            if (\App\Models\StockBalance::query()->forTenant($tenantId)->where('product_id', $product->id)
+                ->whereNotNull('lot_activation_movement_id')->exists()) {
+                foreach (['track_batch', 'track_expiry', 'base_unit_id'] as $field) {
+                    if (array_key_exists($field, $payload) && ($field === 'base_unit_id'
+                        ? (int) $payload[$field] !== (int) $product->$field
+                        : (bool) $payload[$field] !== (bool) $product->$field)) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([$field => 'Existing activated lot inventory must retain its tracking and base unit configuration.']);
+                    }
+                }
+            }
             $payload['updated_by'] = $this->tenantContext->userId();
             $product->fill($payload);
             $product->save();

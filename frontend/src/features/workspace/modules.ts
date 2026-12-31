@@ -183,6 +183,15 @@ export const WORKSPACE_MODULES: WorkspaceModule[] = [
     entitlement: 'inventory',
   },
   {
+    key: 'product-lots',
+    title: 'Batch & Expiry Setup',
+    path: '/definition/product-lots',
+    ribbon: 'definition',
+    status: 'ready',
+    permission: 'inventory.view',
+    entitlement: 'inventory',
+  },
+  {
     key: 'stock-taking',
     title: 'Stock Taking',
     path: '/definition/stock-taking',
@@ -567,6 +576,15 @@ export const WORKSPACE_MODULES: WorkspaceModule[] = [
     entitlement: 'inventory',
   },
   {
+    key: 'report-expiry-stock',
+    title: 'Expiry Stock',
+    path: '/reports/products/expiry-stock',
+    ribbon: 'reports',
+    status: 'ready',
+    permission: 'reports.inventory',
+    entitlement: 'inventory',
+  },
+  {
     key: 'report-purchase-expiry-reference',
     title: 'Purchase Expiry Reference',
     path: '/reports/products/purchase-expiry-reference',
@@ -712,6 +730,7 @@ export const RIBBON_GROUPS: Record<RibbonTabId, RibbonGroupDef[]> = {
       commands: [
         { id: 'products', label: 'Define Products', icon: Package, moduleKey: 'products', permission: 'products.view', entitlement: 'catalog', status: 'ready', tone: 'green' },
         { id: 'tabular', label: 'Tabular View', icon: LayoutGrid, moduleKey: 'product-tabular-view', permission: 'products.view', entitlement: 'catalog', status: 'ready', tone: 'teal' },
+        { id: 'product-lots', label: 'Batch & Expiry Setup', icon: Boxes, moduleKey: 'product-lots', permission: 'inventory.view', entitlement: 'inventory', status: 'ready', tone: 'orange' },
         { id: 'stock-taking', label: 'Stock Taking', icon: Boxes, moduleKey: 'stock-taking', permission: 'inventory.view', entitlement: 'inventory', status: 'ready', tone: 'orange' },
         { id: 'categories', label: 'Categories', icon: FolderTree, moduleKey: 'categories', permission: 'categories.view', entitlement: 'catalog', status: 'ready', tone: 'blue' },
         { id: 'subcategories', label: 'Subcategories', icon: Layers, moduleKey: 'subcategories', permission: 'categories.view', entitlement: 'catalog', status: 'ready', tone: 'blue' },
@@ -849,6 +868,7 @@ export const RIBBON_GROUPS: Record<RibbonTabId, RibbonGroupDef[]> = {
             { label: 'Stock Activity Between Dates', icon: ArrowLeftRight, iconTone: 'info', status: 'ready', path: '/reports/products/stock-activity' },
             { label: 'Price List', icon: Tags, iconTone: 'warning', status: 'ready', path: '/reports/products/price-list' },
             { label: 'Dead Stock', icon: PackageX, iconTone: 'danger', status: 'ready', path: '/reports/products/dead-stock' },
+            { label: 'Expiry Stock (Verified Lots)', icon: CalendarClock, iconTone: 'warning', status: 'ready', path: '/reports/products/expiry-stock' },
             { label: 'Purchase Expiry Reference (Not Remaining Stock)', icon: CalendarClock, iconTone: 'warning', status: 'ready', path: '/reports/products/purchase-expiry-reference' },
             { label: 'Barcode Printing', icon: Barcode, iconTone: 'info', status: 'ready', path: '/definition/barcode-printing' },
           ],

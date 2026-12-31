@@ -4,6 +4,7 @@ namespace App\Enums;
 
 enum StockMovementType: string
 {
+    case LotReclassification = 'lot_reclassification';
     case OpeningBalance = 'opening_balance';
     case Purchase = 'purchase';
     case PurchaseAmendment = 'purchase_amendment';

@@ -28,6 +28,12 @@ class PostInventoryAdjustmentAmendmentStockDeltaAction
         int $revisionNumber,
     ): array {
         $tenantId = $this->tenantContext->tenantId();
+        $affectedProducts = array_map(fn ($line) => (string) ($line['product']['ulid'] ?? ''), $before['lines'] ?? []);
+        foreach ($preparedLines as $line) {
+            $item = $line['product'] ?? null;
+            $affectedProducts[] = $item instanceof Product ? $item->ulid : (string) ($item['ulid'] ?? '');
+        }
+        app(\App\Actions\Inventory\ProductLotAllocator::class)->assertUnsupported($tenantId, (int) $document->warehouse_id, $affectedProducts);
         $warehouse = $this->tenantContext->warehouse();
 
         $beforeByProduct = [];

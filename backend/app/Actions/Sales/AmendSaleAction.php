@@ -56,6 +56,7 @@ class AmendSaleAction
             $idempotencyKey,
             $tenantId,
         ): Sale {
+            app(\App\Actions\Inventory\StockLedgerLock::class)->acquire($this->tenantContext->tenantId());
             $existingRevision = DocumentRevision::query()
                 ->forTenant($tenantId)
                 ->where('document_type', 'sale_invoice')

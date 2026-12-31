@@ -49,6 +49,7 @@ class AmendPurchaseReturnAction
             $idempotencyKey,
             $tenantId,
         ): PurchaseReturn {
+            app(\App\Actions\Inventory\StockLedgerLock::class)->acquire($this->tenantContext->tenantId());
             $existingRevision = DocumentRevision::query()
                 ->forTenant($tenantId)
                 ->where('document_type', 'purchase_return')

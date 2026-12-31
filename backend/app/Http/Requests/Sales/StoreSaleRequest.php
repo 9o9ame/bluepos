@@ -118,6 +118,10 @@ class StoreSaleRequest extends FormRequest
             'items.*.barcode' => ['nullable', 'string', 'max:64'],
             'items.*.unit_ulid' => ['nullable', 'string', 'size:26'],
             'items.*.quantity' => ['required', 'string'],
+            'items.*.lot_selection' => ['sometimes', 'array', 'max:100'],
+            'items.*.lot_fefo_confirmed' => ['sometimes', 'boolean'],
+            'items.*.lot_selection.*.lot_ulid' => ['required', 'string', 'size:26'],
+            'items.*.lot_selection.*.quantity' => ['required', 'string'],
             'items.*.discount_percent' => ['nullable', 'string'],
             'items.*.discount_amount' => ['nullable', 'string'],
             'items.*.unit_price_override' => [

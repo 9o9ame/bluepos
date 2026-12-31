@@ -29,6 +29,12 @@ class PostSaleReturnAmendmentStockDeltaAction
         int $revisionNumber,
     ): string {
         $tenantId = $this->tenantContext->tenantId();
+        $affectedProducts = array_map(fn ($line) => (string) ($line['product']['ulid'] ?? ''), $before['lines'] ?? []);
+        foreach ($afterLines as $line) {
+            $item = $line['product'] ?? null;
+            $affectedProducts[] = $item instanceof Product ? $item->ulid : (string) ($item['ulid'] ?? '');
+        }
+        app(\App\Actions\Inventory\ProductLotAllocator::class)->assertUnsupported($tenantId, (int) $document->warehouse_id, $affectedProducts);
 
         $beforeByProduct = [];
         foreach (($before['lines'] ?? []) as $line) {

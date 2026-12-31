@@ -1,3 +1,5 @@
+import type { LotSelection } from '../api/productLots'
+
 export type SaleLineKind = 'sale' | 'free_packaging' | 'free_scheme'
 
 export type SalePaymentMethod = 'cash' | 'card' | 'bank' | 'credit'
@@ -156,6 +158,9 @@ export type SaleDraftUnitOption = {
 export type SaleDraftLine = {
   /** Client-only key so the same product may exist in different units/barcodes. */
   line_key: string
+  track_batch?: boolean
+  track_expiry?: boolean
+  lot_selection?: LotSelection[]
   product_ulid: string
   product_name: string
   product_number: string
@@ -248,6 +253,7 @@ export type SaleHoldPayload = {
     scheme_ulid?: string | null
     barcode?: string | null
     quantity: string
+    lot_selection?: LotSelection[]
     unit_price_override?: string | null
     discount_percent?: string | null
     discount_amount?: string | null
@@ -269,6 +275,7 @@ export type SalePayload = {
     barcode?: string | null
     unit_ulid?: string | null
     quantity: string
+    lot_selection?: LotSelection[]
     unit_price_override?: string | null
     discount_percent?: string | null
     discount_amount?: string | null

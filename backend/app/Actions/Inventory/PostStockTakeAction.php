@@ -25,6 +25,7 @@ class PostStockTakeAction
     public function execute(InventoryStockTake $document): InventoryStockTake
     {
         return DB::transaction(function () use ($document): InventoryStockTake {
+            app(\App\Actions\Inventory\StockLedgerLock::class)->acquire($this->tenantContext->tenantId());
             $document = InventoryStockTake::query()
                 ->with(['warehouse', 'lines.product'])
                 ->whereKey($document->id)
@@ -57,6 +58,7 @@ class PostStockTakeAction
                     ]);
                 }
 
+                app(ProductLotAllocator::class)->assertUnsupported($this->tenantContext->tenantId(), $warehouse->id, [$product->ulid]);
                 $counted = bcadd((string) $line->counted_quantity, '0', 6);
                 if (bccomp($counted, '0', 6) === -1) {
                     throw ValidationException::withMessages([

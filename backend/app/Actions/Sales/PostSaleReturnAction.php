@@ -31,6 +31,7 @@ class PostSaleReturnAction
     public function execute(SaleReturn $document): SaleReturn
     {
         return DB::transaction(function () use ($document): SaleReturn {
+            app(\App\Actions\Inventory\StockLedgerLock::class)->acquire($this->tenantContext->tenantId());
             $document = SaleReturn::query()
                 ->with([
                     'warehouse',
@@ -152,6 +153,7 @@ class PostSaleReturnAction
                     'product' => $line->product,
                     'movement_type' => StockMovementType::SaleReturn,
                     'quantity' => (string) $line->stock_quantity,
+                    'lot_source' => $invoiceMode ? ['document_ulid' => $document->sale->ulid, 'line_ulid' => $saleItem->ulid] : null,
                     'unit_cost' => $originalUnitCost,
                     'reference_type' => 'sale_return',
                     'reference_ulid' => $document->ulid,

@@ -31,6 +31,7 @@ class PostPurchaseInvoiceAction
     public function execute(PurchaseInvoice $invoice): PurchaseInvoice
     {
         return DB::transaction(function () use ($invoice): PurchaseInvoice {
+            app(\App\Actions\Inventory\StockLedgerLock::class)->acquire($this->tenantContext->tenantId());
             $invoice = PurchaseInvoice::query()
                 ->with(['warehouse', 'supplier', 'lines.product', 'lines.unit'])
                 ->whereKey($invoice->id)
@@ -95,6 +96,7 @@ class PostPurchaseInvoiceAction
                     'product' => $product,
                     'movement_type' => StockMovementType::Purchase,
                     'quantity' => $stockQty,
+                    'lot_identity' => ['batch_number' => $line->batch_number, 'expiry_date' => $line->expiry_date],
                     'unit_cost' => $inventoryUnitCost,
                     'reference_type' => 'purchase_invoice',
                     'reference_ulid' => $invoice->ulid,

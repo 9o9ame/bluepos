@@ -25,6 +25,7 @@ class BulkUpdateProductsAction
     public function execute(array $rows): array
     {
         return DB::transaction(function () use ($rows): array {
+            app(\App\Actions\Inventory\StockLedgerLock::class)->acquire($this->tenantContext->tenantId());
             $tenantId = $this->tenantContext->tenantId();
             $ulids = collect($rows)
                 ->pluck('product_ulid')

@@ -109,6 +109,12 @@ class RecalculateStockBalancesAction
                     continue;
                 }
 
+                if ($balance->lot_activation_movement_id) {
+                    app(ProductLotAllocator::class)->assertProjection($balance);
+                    if (bccomp((string) $balance->quantity, $quantity, 6) !== 0) {
+                        throw new \App\Exceptions\ApiException('LOT_RECONCILIATION_REQUIRED', 'Activated lot stock needs reconciliation before repair.', 409);
+                    }
+                }
                 if ($this->repairBalance($balance, $branchId, $quantity, $lastMovementId)) {
                     $correctedBalances++;
                     $correctedProductIds[$productId] = true;
@@ -124,6 +130,9 @@ class RecalculateStockBalancesAction
 
                 $branchId = (int) ($warehouseBranches[(int) $balance->warehouse_id] ?? $balance->branch_id);
 
+                if ($balance->lot_activation_movement_id) {
+                    throw new \App\Exceptions\ApiException('LOT_RECONCILIATION_REQUIRED', 'Activated lot stock is missing movement history.', 409);
+                }
                 if ($this->repairBalance($balance, $branchId, '0.000000', null)) {
                     $correctedBalances++;
                     $correctedProductIds[(int) $balance->product_id] = true;

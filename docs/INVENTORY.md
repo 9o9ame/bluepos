@@ -6,6 +6,8 @@
 
 Companion: `docs/DATABASE.md`, `docs/ACCOUNTING.md`, `docs/OFFLINE_SYNC.md`.
 
+> Implementation note (2026-12-31): the actual existing schema uses one signed movement per source line and aggregate balances per product/warehouse, not the early per-batch ledger contract described below. RR-11 initial pilot preserves that grain and adds a separate quantity projection + immutable allocation evidence. See [BLUEPOS_LOT_INVENTORY.md](../BLUEPOS_LOT_INVENTORY.md) for current behavior, disabled activation and remaining blockers.
+
 ---
 
 ## 1. Principles

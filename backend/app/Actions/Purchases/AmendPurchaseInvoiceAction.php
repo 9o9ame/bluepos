@@ -55,6 +55,7 @@ class AmendPurchaseInvoiceAction
             $idempotencyKey,
             $tenantId,
         ): PurchaseInvoice {
+            app(\App\Actions\Inventory\StockLedgerLock::class)->acquire($this->tenantContext->tenantId());
             $existingRevision = DocumentRevision::query()
                 ->forTenant($tenantId)
                 ->where('document_type', 'purchase_invoice')

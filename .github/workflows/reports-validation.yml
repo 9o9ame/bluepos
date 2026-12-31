@@ -6,6 +6,13 @@ on:
     paths:
       - 'backend/app/Http/Controllers/Api/Reports/**'
       - 'backend/app/Accounting/**'
+      - 'backend/app/Actions/Inventory/**'
+      - 'backend/app/Actions/Sales/**'
+      - 'backend/app/Actions/Purchases/**'
+      - 'backend/app/Actions/Products/**'
+      - 'backend/tests/Feature/ProductLotTrackingTest.php'
+      - 'backend/config/inventory.php'
+      - 'backend/database/migrations/*product_batches*.php'
       - 'backend/app/Platform/**'
       - 'backend/app/Jobs/ProcessTenantImport.php'
       - 'backend/app/Http/Controllers/Platform/TenantImportController.php'
@@ -98,6 +105,23 @@ jobs:
         run: php artisan test tests/Feature/PlatformTenantImportTest.php
       - name: Attendance setup and sync regression
         run: php artisan test tests/Feature/AttendanceMachineTest.php
+      - name: Lot tracking and legacy stock posting regression
+        run: |
+          php artisan test \
+            tests/Feature/ProductLotTrackingTest.php \
+            tests/Feature/CreateSaleTest.php \
+            tests/Feature/SaleReturnTest.php \
+            tests/Feature/PurchaseInvoiceTest.php \
+            tests/Feature/PurchaseReturnTest.php \
+            tests/Feature/SaleAmendmentTest.php \
+            tests/Feature/SaleReturnAmendmentTest.php \
+            tests/Feature/PurchaseAmendmentTest.php \
+            tests/Feature/PurchaseReturnAmendmentTest.php \
+            tests/Feature/InventoryOpeningBalanceTest.php \
+            tests/Feature/InventoryAdjustmentTest.php \
+            tests/Feature/InventoryAdjustmentAmendmentTest.php \
+            tests/Feature/InventoryStockTakeTest.php \
+            tests/Feature/StockRecalculationTest.php
       - name: Focused reports regression on bluepos_test
         run: |
           php artisan test \

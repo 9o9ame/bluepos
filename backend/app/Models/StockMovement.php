@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'posted_by',
     'idempotency_key',
     'notes',
+    'lot_allocations',
 ])]
 class StockMovement extends Model
 {
@@ -38,6 +39,7 @@ class StockMovement extends Model
         return [
             'movement_type' => StockMovementType::class,
             'quantity' => 'decimal:6',
+            'lot_allocations' => 'array',
             'unit_cost' => 'decimal:4',
             'total_cost' => 'decimal:4',
             'occurred_at' => 'datetime',

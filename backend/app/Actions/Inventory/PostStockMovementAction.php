@@ -90,24 +90,6 @@ class PostStockMovementAction
                 }
             }
 
-            $movement = StockMovement::query()->create([
-                'tenant_id' => $tenantId,
-                'branch_id' => $warehouse->branch_id,
-                'warehouse_id' => $warehouse->id,
-                'product_id' => $product->id,
-                'movement_type' => $movementType,
-                'quantity' => $quantity,
-                'unit_cost' => $unitCost,
-                'total_cost' => $totalCost,
-                'reference_type' => $data['reference_type'],
-                'reference_ulid' => $data['reference_ulid'] ?? null,
-                'reference_line_ulid' => $data['reference_line_ulid'] ?? null,
-                'occurred_at' => $data['occurred_at'] ?? now(),
-                'posted_by' => $this->tenantContext->userId(),
-                'idempotency_key' => $idempotencyKey,
-                'notes' => $data['notes'] ?? null,
-            ]);
-
             $balance = StockBalance::query()
                 ->where('tenant_id', $tenantId)
                 ->where('warehouse_id', $warehouse->id)
@@ -138,6 +120,28 @@ class PostStockMovementAction
                 ]);
             }
 
+            $allocator = app(ProductLotAllocator::class);
+            $allocations = $allocator->allocate($balance, $warehouse, $product, $movementType, $quantity, $data);
+
+            $movement = StockMovement::query()->create([
+                'tenant_id' => $tenantId,
+                'branch_id' => $warehouse->branch_id,
+                'warehouse_id' => $warehouse->id,
+                'product_id' => $product->id,
+                'movement_type' => $movementType,
+                'quantity' => $quantity,
+                'unit_cost' => $unitCost,
+                'total_cost' => $totalCost,
+                'reference_type' => $data['reference_type'],
+                'reference_ulid' => $data['reference_ulid'] ?? null,
+                'reference_line_ulid' => $data['reference_line_ulid'] ?? null,
+                'occurred_at' => $data['occurred_at'] ?? now(),
+                'posted_by' => $this->tenantContext->userId(),
+                'idempotency_key' => $idempotencyKey,
+                'notes' => $data['notes'] ?? null,
+                'lot_allocations' => $allocations,
+            ]);
+
             // Weighted-average cost updates only on inbound stock (positive qty).
             // Outbound movements (purchase_return, sale, adjustment_out, etc.) reduce
             // quantity and stock_value using the existing average_cost unchanged.
@@ -161,6 +165,9 @@ class PostStockMovementAction
                 : bcmul($newQty, $avg, 4);
             $balance->last_movement_id = $movement->id;
             $balance->save();
+            if ($allocations !== null) {
+                $allocator->assertProjection($balance);
+            }
 
             return $movement;
         });

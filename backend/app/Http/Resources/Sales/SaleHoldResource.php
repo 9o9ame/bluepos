@@ -90,6 +90,8 @@ class SaleHoldResource extends JsonResource
             'product_ulid' => $product->ulid,
             'product_name' => $product->name,
             'product_number' => $product->product_number,
+            'track_batch' => (bool) $product->track_batch,
+            'track_expiry' => (bool) $product->track_expiry,
             'quantity' => $item->quantity,
             'line_kind' => $item->line_kind->value,
             'scheme_ulid' => $item->saleScheme?->ulid,

@@ -87,6 +87,7 @@ final class ProductsImporter
 
     public function import(array $row): array
     {
+        app(StockLedgerLock::class)->acquire($this->tenant->id);
         $warnings = [];
         $code = $row['code'];
         if ($code === '' || strlen($code) > 100 || $row['name'] === '' || mb_strlen($row['name']) > 180) {

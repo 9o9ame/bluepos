@@ -1,3 +1,11 @@
+## 2026-12-31 — RR-11 verified lot/expiry inventory initial pilot
+
+- One new lot projection table, immutable allocation evidence on existing stock movements, and warehouse-specific physical activation. New activation stays disabled while remaining lot-specific operations are pending; no legacy stock is assigned guessed batches.
+- Verified-quantity purchase and FEFO/manual-sale posting, source-linked supported returns, distinct current remaining expiry report, setup/selection screens. Unsupported active operations fail closed. See [pilot status, limitations and local steps](BLUEPOS_LOT_INVENTORY.md); not a complete RR-11 release.
+- Existing stock aggregates, stock movement posting grain and financial calculations retained; activation is zero quantity/value, no journal. No production deployment.
+
+---
+
 ## 2026-12-31 — RR-9 Salesman commissions
 
 - User-approved per-salesman net-sales percentage, after actual posted discounts and excluding tax; subtract only actual linked posted returns. Report-only, no accounting payout.

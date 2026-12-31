@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import type { LotSelection } from '../../api/productLots'
 import type { Product, ProductBarcode } from '../../types/catalog'
 import type {
   Sale,
@@ -333,6 +334,8 @@ export function useSaleCart() {
       product_ulid: product.ulid,
       product_name: product.name,
       product_number: product.product_number,
+      track_batch: product.track_batch,
+      track_expiry: product.track_expiry,
       quantity,
       line_kind: 'sale',
       unit_ulid: selectedUnit?.ulid,
@@ -399,6 +402,7 @@ export function useSaleCart() {
           ? syncLineDiscount({
               ...currentLine,
               quantity: newQuantity.toFixed(6),
+              lot_selection: undefined,
               available_base_stock:
                 availableBaseStock ?? currentLine.available_base_stock ?? null,
             })
@@ -447,9 +451,13 @@ export function useSaleCart() {
           return line
         }
 
-        return syncLineDiscount({ ...line, quantity, amount_input: undefined })
+        return syncLineDiscount({ ...line, quantity, amount_input: undefined, lot_selection: undefined })
       }),
     )
+  }
+
+  function setLotSelection(lineKey: string, selection: LotSelection[]) {
+    setLines(current=>current.map(line=>line.line_key===lineKey?{...line,lot_selection:selection}:line))
   }
 
   function setUnitPrice(lineKey: string, value: string) {
@@ -516,6 +524,7 @@ export function useSaleCart() {
           unit_allows_decimal: option.allows_decimal,
           barcode,
           conversion_factor: option.conversion_factor,
+          lot_selection: undefined,
         }
         next.unit_price = priceForLine(next, priceType)
         next.unit_price_override = null
@@ -825,6 +834,8 @@ export function useSaleCart() {
         product_ulid: product.ulid,
         product_name: product.name,
         product_number: product.product_number,
+        track_batch: product.track_batch,
+        track_expiry: product.track_expiry,
         quantity: item.quantity,
         line_kind: item.line_kind,
         scheme_ulid: item.sale_scheme?.ulid,
@@ -958,6 +969,7 @@ export function useSaleCart() {
         barcode: line.barcode || undefined,
         unit_ulid: line.unit_ulid || undefined,
         quantity: line.quantity,
+        lot_selection: line.lot_selection?.length ? line.lot_selection : undefined,
         unit_price_override: line.unit_price_override || undefined,
         discount_percent:
           line.discount_source === 'percent' && toNumber(line.discount_percent) > 0
@@ -1037,6 +1049,7 @@ export function useSaleCart() {
     addProduct,
     replaceProduct,
     setQuantity,
+    setLotSelection,
     setUnitPrice,
     setLineAmount,
     setLineUnit,

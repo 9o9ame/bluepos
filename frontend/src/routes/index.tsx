@@ -32,6 +32,8 @@ import { PurchaseReturnsPage } from '../pages/PurchaseReturnsPage'
 import { ReportsPlaceholderPage } from '../pages/ReportsPlaceholderPage'
 import { ProductStockStatusReportPage } from '../pages/ProductStockStatusReportPage'
 import { DeadStockReportPage } from '../pages/DeadStockReportPage'
+import { ExpiryStockReportPage } from '../pages/ExpiryStockReportPage'
+import { ProductLotSetupPage } from '../pages/ProductLotSetupPage'
 import { PurchaseExpiryReferenceReportPage } from '../pages/PurchaseExpiryReferenceReportPage'
 import { ProductLedgerReportPage } from '../pages/ProductLedgerReportPage'
 import { ProductGlGridPage } from '../pages/ProductGlGridPage'
@@ -161,6 +163,7 @@ export function AppRoutes() {
             <Route path="/reports/products/stock-status" element={<ProductStockStatusReportPage />} />
             <Route path="/reports/products/price-list" element={<PriceListReportPage />} />
             <Route path="/reports/products/dead-stock" element={<DeadStockReportPage />} />
+            <Route path="/reports/products/expiry-stock" element={<ExpiryStockReportPage />} />
             <Route path="/reports/products/purchase-expiry-reference" element={<PurchaseExpiryReferenceReportPage />} />
             <Route path="/reports/products/ledger" element={<ProductLedgerReportPage />} />
             <Route path="/reports/products/gl-grid" element={<ProductGlGridPage />} />
@@ -238,6 +241,7 @@ export function AppRoutes() {
           </Route>
 
           <Route element={<RequirePermission permission="inventory.view" />}>
+            <Route path="/definition/product-lots" element={<ProductLotSetupPage />} />
             <Route path="/definition/stock-taking" element={<StockTakingPage />} />
           </Route>
 

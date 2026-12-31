@@ -1,0 +1,11 @@
+.lot-setup-page{height:100%;min-height:0;overflow:auto;display:grid;align-content:start;gap:12px;padding:18px;color:var(--ui-text);background:var(--ui-surface-subtle)}
+.lot-setup-page header h1,.lot-card h2{margin:0 0 6px}
+.lot-setup-page header p,.lot-card p{margin:6px 0}
+.lot-setup-page>label{max-width:720px}
+.lot-setup-page label,.lot-card label,.lot-review label{display:grid;gap:4px}
+.lot-card label:has(input[type="checkbox"]){display:flex;align-items:center;gap:8px}
+.lot-card,.lot-review{display:grid;gap:8px;min-width:0;background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:var(--panel-radius);padding:12px}
+.lot-card input:not([type="checkbox"]),.lot-setup-page>label>input,.lot-review input{width:100%;min-width:0;box-sizing:border-box;padding:6px 8px;background:var(--ui-control-face);color:var(--ui-text);border:1px solid var(--ui-control-border);border-radius:var(--control-radius)}
+.lot-grid-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end;gap:8px;overflow-wrap:anywhere}
+.lot-review .lot-grid-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media(max-width:600px){.lot-grid-row{grid-template-columns:repeat(2,minmax(0,1fr))}.lot-setup-page{padding:10px}}

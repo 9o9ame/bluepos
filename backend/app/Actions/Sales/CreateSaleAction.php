@@ -75,6 +75,7 @@ class CreateSaleAction
             $idempotencyKey,
             $tenantId
         ): Sale {
+            app(\App\Actions\Inventory\StockLedgerLock::class)->acquire($this->tenantContext->tenantId());
             $existing = Sale::query()
                 ->forTenant($tenantId)
                 ->where('idempotency_key', $idempotencyKey)
@@ -511,6 +512,10 @@ class CreateSaleAction
                 'product' => $product,
                 'movement_type' => StockMovementType::Sale,
                 'quantity' => bcsub('0', $line['stock_quantity'], 6),
+                'lot_selection' => $line['lot_selection'] ?? [],
+                'lot_manual_authorized' => $this->permissions->can('inventory.view'),
+                'lot_review_required' => $line['line_kind'] === SaleLineKind::Sale->value && $this->permissions->can('inventory.view'),
+                'lot_review_confirmed' => $line['lot_review_confirmed'] ?? false,
                 'unit_cost' => $averageCost,
                 'reference_type' => 'sale',
                 'reference_ulid' => $sale->ulid,
@@ -775,6 +780,8 @@ class CreateSaleAction
                 'conversion_factor' => $conversionFactor,
                 'quantity' => $quantity,
                 'stock_quantity' => $stockQuantity,
+                'lot_selection' => $item['lot_selection'] ?? [],
+                'lot_review_confirmed' => ! empty($item['lot_selection']) || (bool) ($item['lot_fefo_confirmed'] ?? false),
                 'price_type' => $priceType->value,
                 'line_kind' => SaleLineKind::Sale->value,
                 'sale_scheme_id' => null,

@@ -23,6 +23,7 @@ import { fetchParties, fetchParty, type Party } from '../api/parties'
 import { evaluateSaleOffers } from '../api/saleSchemes'
 import { amendSale, createSale, createSaleHold, createSaleQuotation, deleteSaleHold, fetchNextSaleDocumentNumber, fetchSale, fetchSaleHolds, fetchSalePaymentAccounts, fetchSaleQuotation, fetchSaleQuotations, fetchSales, fetchSalesmen, updateSaleQuotation } from '../api/sales'
 import { previewSaleReceipt, printSaleReceipt } from '../features/sales/saleReceipt'
+import { SaleLotReview } from '../features/sales/SaleLotReview'
 import { PackagingPicker } from '../features/sales/PackagingPicker'
 import { SaleFinalizePaymentPanel } from '../features/sales/SaleFinalizePaymentPanel'
 import { PartyModal } from '../components/parties/PartyModal'
@@ -33,7 +34,8 @@ import { SalesPendingInvoices } from '../features/sales/SalesPendingInvoices'
 import { SalesProductWiseSummary } from '../features/sales/SalesProductWiseSummary'
 import { ProductLookupGrid } from '../features/sales/ProductLookupGrid'
 import { useSaleCart } from '../features/sales/useSaleCart'
-import { useCan } from '../features/auth/useCan'
+import { useCan, useEntitled } from '../features/auth/useCan'
+import { fetchProductLots } from '../api/productLots'
 import { useAuth } from '../features/auth/AuthProvider'
 import { useLocalProducts } from '../features/catalog/useLocalCatalog'
 import { useBarcodeScannerTarget } from '../features/scanner/useBarcodeScanner'
@@ -132,6 +134,9 @@ export function SalesInvoicePage({
   const canHoldSale = useCan('sales.hold')
   const canRecallSale = useCan('sales.recall')
   const canCollectPayment = useCan('payments.create')
+  const canViewInventory = useCan('inventory.view')
+  const inventoryEntitled = useEntitled('inventory')
+  const canReviewLots = canViewInventory && inventoryEntitled
 
   const columnLayout = useColumnLayout({
     screenKey: SALES_INVOICE_SCREEN,
@@ -1016,6 +1021,18 @@ export function SalesInvoicePage({
           },
           amendmentIdempotencyKeyRef.current,
         )
+      }
+
+      // The warehouse-aware lot screen must not silently discard a manual
+      // choice or post an active paid line without confirmation. Legacy flagged
+      // products that have not activated lot tracking continue as before.
+      if (canReviewLots) {
+        const unresolved = cart.paidLines.filter(line => (line.track_batch || line.track_expiry) && !line.lot_selection?.length)
+        const products = [...new Set(unresolved.map(line => line.product_ulid))]
+        const positions = await Promise.all(products.map(fetchProductLots))
+        if (positions.some(position => position.active)) {
+          throw new Error('Review and apply the lot quantities for each activated product before posting.')
+        }
       }
 
       return createSale(
@@ -3514,6 +3531,7 @@ export function SalesInvoicePage({
             <UiDatePicker type="date" value={dueDateOverride||defaultDueDate} min={saleDate}
               onChange={event=>setDueDateOverride(event.target.value)}/>
           </label>}
+          {canReviewLots && !amendingSale && <SaleLotReview lines={cart.paidLines} date={saleDate} onApply={cart.setLotSelection}/>}
           <SaleFinalizePaymentPanel
             total={formatDecimal(cart.preview.grandTotal)}
             accounts={paymentAccountsQuery.data ?? []}

@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'average_cost',
     'stock_value',
     'last_movement_id',
+    'lot_activation_movement_id',
 ])]
 class StockBalance extends Model
 {
