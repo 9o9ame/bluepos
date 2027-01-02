@@ -29,6 +29,11 @@ for (const file of files) {
     failures.push(`${relative}: native date input found; use UiDatePicker for single dates and linked From/To ranges.`)
   }
 
+  // Loading (+) is a purchase handling charge, not an async request.
+  if (file.endsWith('.tsx') && /<UiSkeleton\b[^>]*\blabel\s*=\s*(['"])Loading\s*\(\+\)\1/s.test(source)) {
+    failures.push(`${relative}: Loading (+) is a monetary charge label, not a skeleton. Use ordinary visible text.`)
+  }
+
   if (relative.startsWith('components/ui/') && file.endsWith('.css')) {
     const forbiddenPrimary = /#(?:1769aa|0f7dcc|1f4e79|2b6aa3|0969da|58a6ff|2388c9|3c94cf)\b/i
     if (forbiddenPrimary.test(source)) {

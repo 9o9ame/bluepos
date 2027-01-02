@@ -2745,7 +2745,7 @@ export function PurchasesPage({
               <input value={freightAmount} disabled={!editable} onChange={(e) => setFreightAmount(e.target.value)} />
             </label>
             <label>
-              <UiSkeleton label="Loading (+)"/>
+              <span>Loading (+)</span>
               <input value={shellLoading} disabled={!editable} onChange={(e) => setShellLoading(e.target.value)} />
             </label>
             <label>
@@ -3007,7 +3007,7 @@ export function PurchasesPage({
             <div><span>Total Tax</span><strong>{displayTax}</strong></div>
             <div><span>Further Tax</span><strong>{displayFurther}</strong></div>
             <div><span>Freight (+)</span><strong>{money(freightAmount)}</strong></div>
-            <div><UiSkeleton label="Loading (+)"/><strong>{money(shellLoading)}</strong></div>
+            <div><span>Loading (+)</span><strong>{money(shellLoading)}</strong></div>
             <div><span>Other Chg (+)</span><strong>{money(otherCharges)}</strong></div>
             <div><span>Other Disc (−)</span><strong>{money(shellOtherDiscount)}</strong></div>
             <div><span>Trade Offer (−)</span><strong>{money(shellTradeOffer)}</strong></div>
